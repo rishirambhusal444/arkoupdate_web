@@ -30,3 +30,5 @@ outputs/
 *.p12
 *.env.*
 !.env.example
+
+/render-public/

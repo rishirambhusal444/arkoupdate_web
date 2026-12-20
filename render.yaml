@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: arko-update-nepal
+    runtime: static
+    buildCommand: node web/render-preview.cjs
+    staticPublishPath: ./render-public
+    autoDeployTrigger: off
+    headers:
+      - path: /*
+        name: X-Robots-Tag
+        value: noindex
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
