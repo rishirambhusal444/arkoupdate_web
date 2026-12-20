@@ -300,6 +300,13 @@ class ArticlePresentation(Base):
     breaking_until: Mapped[int] = mapped_column(default=0, index=True)
 
 
+class ArticleAudio(Base):
+    __tablename__ = "article_audio"
+    article_id: Mapped[str] = mapped_column(ForeignKey("articles.id"), primary_key=True)
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+    mime: Mapped[str]
+
+
 class StoryPhoto(Base):
     __tablename__ = "story_photos"
     id: Mapped[str] = mapped_column(primary_key=True, default=lambda: str(uuid4()))
@@ -647,7 +654,7 @@ def create_app(database_url=None, media_dir=None):
     # Keep an upgraded laptop database isolated from pre-upgrade local servers.
     default_db = "news-verified.db" if Path(".data/news-verified.db").is_file() else "news.db"
     url = database_url or os.getenv("NEWS_DATABASE_URL", "sqlite:///.data/" + default_db)
-    engine = create_engine(url, connect_args={"check_same_thread": False} if url.startswith("sqlite") else {})
+    engine = create_engine(url, pool_pre_ping=True, connect_args={"check_same_thread": False} if url.startswith("sqlite") else {})
     Base.metadata.create_all(engine)  # Development schema only; production needs migrations.
     sessions = sessionmaker(engine, expire_on_commit=False)
     with sessions() as session:
@@ -1388,6 +1395,9 @@ def create_app(database_url=None, media_dir=None):
         a = s.get(Article, article_id)
         if not a or a.status != "published" or not a.audio_file:
             raise HTTPException(404, "Narration not found")
+        audio = s.get(ArticleAudio, a.id)
+        if audio:
+            return Response(audio.content, media_type=audio.mime)
         return FileResponse(media / a.audio_file)
 
     @app.post("/assistant/search")
@@ -1417,9 +1427,10 @@ def create_app(database_url=None, media_dir=None):
                     author_id=u.id, id=str(uuid4()), event_time=time.strftime("%Y-%m-%d %H:%M NPT", time.gmtime(time.time()+20700)))
         if data.place:
             a.place = StoryPlace(**data.place.model_dump())
+        s.add(a)
+        s.flush()
         a.presentation = ArticlePresentation(images=store_photos(s, a, data),
                                              references=[r.model_dump(mode="json") for r in data.references])
-        s.add(a)
         s.commit()
         return article_json(a)
 
@@ -1459,6 +1470,12 @@ def create_app(database_url=None, media_dir=None):
         if not valid:
             raise HTTPException(422, "Upload an M4A, MP3 or WAV audio file")
         filename = str(uuid4()) + ext
+        if engine.dialect.name == "postgresql":
+            mime = {".mp3":"audio/mpeg",".wav":"audio/wav"}.get(ext,"audio/mp4")
+            s.merge(ArticleAudio(article_id=a.id, content=data, mime=mime))
+            a.audio_file = filename
+            s.commit()
+            return {"status": "uploaded", "bytes": len(data)}
         old = a.audio_file
         path = media / filename
         path.write_bytes(data)
@@ -1492,6 +1509,9 @@ def create_app(database_url=None, media_dir=None):
         a = s.get(Article, article_id)
         if not a or not a.audio_file:
             raise HTTPException(404, "No uploaded narration")
+        audio = s.get(ArticleAudio, a.id)
+        if audio:
+            return Response(audio.content, media_type=audio.mime)
         return FileResponse(media / a.audio_file)
 
     @app.post("/editorial/{article_id}/decision")

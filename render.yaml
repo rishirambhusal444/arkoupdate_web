@@ -12,3 +12,36 @@ services:
       - path: /*
         name: X-Content-Type-Options
         value: nosniff
+  - type: web
+    name: arko-update-newsroom
+    runtime: python
+    region: singapore
+    plan: free
+    buildCommand: pip install -r backend/render-requirements.txt
+    startCommand: cd backend && python -m uvicorn news_api.hosted:create_hosted --factory --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
+    healthCheckPath: /health
+    autoDeployTrigger: off
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.11"
+      - key: NEWS_ENV
+        value: production
+      - key: NEWS_DATABASE_URL
+        fromDatabase:
+          name: arko-update-newsroom-db
+          property: connectionString
+      - key: ARKO_ADMIN_PASSWORD
+        generateValue: true
+      - key: ARKO_PUBLISHER_PASSWORD
+        generateValue: true
+      - key: ARKO_REVIEWER_PASSWORD
+        generateValue: true
+      - key: ARKO_VAULT_SECRET
+        generateValue: true
+      - key: ARKO_OTP_SECRET
+        generateValue: true
+databases:
+  - name: arko-update-newsroom-db
+    region: singapore
+    plan: free
+    ipAllowList: []
