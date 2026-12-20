@@ -1,0 +1,46 @@
+{
+  "argha-passport": {
+    "level": "District",
+    "office": "District Administration Office, Arghakhanchi",
+    "district": "Arghakhanchi",
+    "municipality": "",
+    "ward": "",
+    "province": "Lumbini",
+    "url": "https://daoarghakhanchi.moha.gov.np/page/notice",
+    "topic": "Services",
+    "prefix": "/post/"
+  },
+  "ktm-assembly-20": {
+    "level": "Municipality",
+    "office": "Kathmandu Metropolitan City",
+    "district": "Kathmandu",
+    "municipality": "Kathmandu",
+    "ward": "",
+    "province": "Bagmati",
+    "url": "https://kathmandu.gov.np/np/contents/notices",
+    "topic": "Community",
+    "prefix": "/np/notices/"
+  },
+  "moes-13705": {
+    "level": "Federal",
+    "office": "Ministry of Education and Sports",
+    "district": "",
+    "municipality": "",
+    "ward": "",
+    "province": "",
+    "url": "https://www.moest.gov.np/",
+    "topic": "Education",
+    "prefix": "/content/"
+  },
+  "police": {
+    "level": "Federal",
+    "office": "Nepal Police",
+    "district": "",
+    "municipality": "",
+    "ward": "",
+    "province": "",
+    "url": "https://www.nepalpolice.gov.np/",
+    "topic": "Jobs",
+    "prefix": "/ne/career/vacancy/"
+  }
+}

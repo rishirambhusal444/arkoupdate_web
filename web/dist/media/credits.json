@@ -1,0 +1,79 @@
+{
+  "everest.jpg": {
+    "author": "Rajan Dahal",
+    "url": "https://unsplash.com/photos/a-snow-covered-mountain-with-the-sun-shining-on-it-OA7hj1RieqU",
+    "license": "Unsplash License",
+    "licenseUrl": "https://unsplash.com/license",
+    "alt": "Golden light catches the summit of Mount Everest beneath a deep blue sky."
+  },
+  "kathmandu.jpg": {
+    "author": "Raimond Klavins",
+    "url": "https://unsplash.com/photos/gold-and-white-temple-under-blue-sky-during-daytime-V5sfG_CXGWc",
+    "license": "Unsplash License",
+    "licenseUrl": "https://unsplash.com/license",
+    "alt": "Prayer flags radiate from the gold spire of Boudhanath Stupa in Kathmandu."
+  },
+  "pokhara.jpg": {
+    "author": "Ratul Raha",
+    "url": "https://unsplash.com/photos/a-bunch-of-boats-that-are-sitting-in-the-water-X08i7QDlXI8",
+    "license": "Unsplash License",
+    "licenseUrl": "https://unsplash.com/license",
+    "alt": "Bright wooden boats line the edge of Phewa Lake in Pokhara."
+  },
+  "forest.jpg": {
+    "author": "Shreyashka Maharjan",
+    "url": "https://unsplash.com/photos/two-rhinoceroses-in-dense-green-foliage-fn1xG8MtdN8",
+    "license": "Unsplash License",
+    "licenseUrl": "https://unsplash.com/license",
+    "alt": "Two one-horned rhinos peer through the undergrowth in Chitwan National Park."
+  },
+  "cricket.jpg": {
+    "author": "Andrew Yu",
+    "url": "https://unsplash.com/photos/two-men-playing-a-game-of-cricket-on-a-field-2TvMbrXKalQ",
+    "license": "Unsplash License",
+    "licenseUrl": "https://unsplash.com/license",
+    "alt": "A batter plays a shot at a cricket ground in Auckland, New Zealand. Illustrative photo."
+  },
+  "bhaktapur.jpg": {
+    "author": "Stan Tuladhar",
+    "url": "https://unsplash.com/photos/ancient-temple-complex-with-ornate-architecture-under-blue-sky-HVL8YtWpAq8",
+    "license": "Unsplash License",
+    "licenseUrl": "https://unsplash.com/license",
+    "alt": "Stone temples and tiled roofs overlook Bhaktapur Durbar Square."
+  },
+  "lumbini.jpg": {
+    "author": "Rajiv Singh",
+    "url": "https://unsplash.com/photos/a-large-white-building-sitting-next-to-a-body-of-water-dZmL7oZy098",
+    "license": "Unsplash License",
+    "licenseUrl": "https://unsplash.com/license",
+    "alt": "The white Maya Devi Temple reflects in the pond at Lumbini."
+  },
+  "trek.jpg": {
+    "author": "Raimond Klavins",
+    "url": "https://unsplash.com/photos/a-group-of-people-hiking-up-a-mountain-IBNaN2-3EVk",
+    "license": "Unsplash License",
+    "licenseUrl": "https://unsplash.com/license",
+    "alt": "Trekkers follow a narrow mountain path below the snowy Annapurna range."
+  },
+  "power.jpg": {
+    "author": "Andrey Metelev",
+    "url": "https://unsplash.com/photos/silhouette-of-electric-post-during-sunset-qpAOxji4dAo",
+    "license": "Unsplash License",
+    "licenseUrl": "https://unsplash.com/license",
+    "alt": "Transmission towers stand in silhouette against an orange sunset. Illustrative photo."
+  },
+  "road.jpg": {
+    "author": "Rijan Gurung",
+    "url": "https://unsplash.com/photos/village-nestled-on-a-lush-green-mountainside-with-winding-road-KMPm2fBXNfw",
+    "license": "Unsplash License",
+    "licenseUrl": "https://unsplash.com/license",
+    "alt": "A mountain road passes a retaining wall at Selfie Danda in Bhadrakali, Nepal. Illustrative photo."
+  },
+  "argha.jpg": {
+    "author": "Rijan Gurung",
+    "url": "https://unsplash.com/photos/village-nestled-on-a-lush-green-mountainside-with-winding-road-KMPm2fBXNfw",
+    "license": "Unsplash License",
+    "licenseUrl": "https://unsplash.com/license",
+    "alt": "A mountain road passes a retaining wall at Selfie Danda in Bhadrakali, Nepal. Illustrative photo."
+  }
+}

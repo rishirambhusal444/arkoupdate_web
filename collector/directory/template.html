@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Arko Update · Local governments</title>
+<style>*{box-sizing:border-box}body{background:#f3f6fa;color:#152941;font:16px/1.55 system-ui;margin:0}main{max-width:1040px;margin:auto;padding:26px 18px}b,a{color:#aa1934}header{border-bottom:3px solid #bf1d38;padding-bottom:16px;font-size:20px;font-weight:bold}h1{font-size:clamp(26px,4vw,39px);margin-bottom:4px}p,small{color:#516379}section{display:flex;flex-wrap:wrap;gap:9px;margin:20px 0}input,select{min-width:0;flex:1 1 145px;font:inherit;background:white;border:1px solid #ccd5df;border-radius:9px;padding:12px}input{flex:2 1 260px}article{padding:17px 19px;background:white;border-bottom:1px solid #e4e9ef;display:flex;gap:12px;align-items:center;flex-wrap:wrap}article div{flex:1 1 280px}small{display:block}a{overflow-wrap:anywhere}strong{font-size:18px}#count{margin-bottom:12px;font-weight:600}em{font-style:normal;color:#007158}</style>
+<main><header>Arko <b>Update</b>　 /　 Website directory</header>
+<h1>Nepal’s local governments</h1><strong>753 local governments · 77 districts · 7 provinces</strong>
+<p>Based on the <a href="https://github.com/openknowledgenp/local-level-website-details">2018 Open Knowledge Nepal directory</a> with selected corrections. Website addresses may change. Check the office before enabling collection. <a href="https://mofaga.gov.np/local-contact?visible=753">Ministry directory ↗</a></p>
+<section><input type="search" id="q" aria-label="Search" placeholder="Office, district or domain"><select id="prov" aria-label="Province"></select><select id="dist" aria-label="District"></select><select id="kind" aria-label="Type"></select><select id="status" aria-label="Review status"></select></section>
+<div id="count" aria-live="polite"></div><div id="list"></div></main>
+<script>
+const data=__DATA__,get=id=>document.getElementById(id);
+function options(id,field,label,rows=data){
+const el=get(id);el.replaceChildren(new Option(label,''));
+for(const v of [...new Set(rows.map(r=>r[field]))].sort())el.add(new Option(v,v))}
+options('prov','province','All provinces');options('dist','district','All districts');options('kind','level','All types');options('status','status','All statuses');
+function draw(){
+const terms=get('q').value.trim().toLowerCase().normalize().split(/\s+/);
+const rows=data.filter(r=>[['prov','province'],['dist','district'],['kind','level'],['status','status']].every(([id,f])=>!get(id).value||r[f]===get(id).value)&&terms.every(t=>[r.office,r.district,r.district_ne,r.province,r.url].join(' ').toLowerCase().normalize().includes(t)));
+get('count').textContent=rows.length+' of 753 websites';
+get('list').replaceChildren(...rows.map(r=>{
+const row=document.createElement('article'),box=document.createElement('div'),name=document.createElement('strong'),meta=document.createElement('small'),a=document.createElement('a');
+name.textContent=r.office;meta.textContent=r.district+' · '+r.province+' · '+r.status;
+if(r.status==='Source checked')meta.style.color='#007158';
+a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=new URL(r.url).hostname+' ↗';
+box.append(name,meta);row.append(box,a);return row}))}
+document.addEventListener('input',e=>{if(e.target.id==='prov')options('dist','district','All districts',data.filter(r=>!e.target.value||r.province===e.target.value));draw()});draw();
+</script></html>

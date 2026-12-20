@@ -1,0 +1,134 @@
+[
+  {
+    "id": "argha-passport",
+    "level": "District",
+    "office": "District Administration Office, Arghakhanchi",
+    "district": "Arghakhanchi",
+    "municipality": "",
+    "ward": "",
+    "province": "Lumbini",
+    "url": "https://daoarghakhanchi.moha.gov.np/page/notice",
+    "topic": "Services"
+  },
+  {
+    "id": "ktm-assembly-20",
+    "level": "Municipality",
+    "office": "Kathmandu Metropolitan City",
+    "district": "Kathmandu",
+    "municipality": "Kathmandu",
+    "ward": "",
+    "province": "Bagmati",
+    "url": "https://kathmandu.gov.np/np/contents/notices",
+    "topic": "Community"
+  },
+  {
+    "id": "donidcr-470",
+    "level": "Federal",
+    "office": "Department of National ID and Civil Registration",
+    "district": "",
+    "municipality": "",
+    "ward": "",
+    "province": "",
+    "url": "https://donidcr.gov.np/",
+    "topic": "Jobs"
+  },
+  {
+    "id": "moes-13705",
+    "level": "Federal",
+    "office": "Ministry of Education and Sports",
+    "district": "",
+    "municipality": "",
+    "ward": "",
+    "province": "",
+    "url": "https://www.moest.gov.np/",
+    "topic": "Education"
+  },
+  {
+    "id": "pokhara-282",
+    "level": "Municipality",
+    "office": "Pokhara Metropolitan City",
+    "district": "Kaski",
+    "municipality": "Pokhara",
+    "ward": "",
+    "province": "Gandaki",
+    "url": "https://pokharamun.gov.np/",
+    "topic": "Procurement"
+  },
+  {
+    "id": "pokhara-280",
+    "level": "Municipality",
+    "office": "Pokhara Metropolitan City, Health Division",
+    "district": "Kaski",
+    "municipality": "Pokhara",
+    "ward": "",
+    "province": "Gandaki",
+    "url": "https://pokharamun.gov.np/",
+    "topic": "Jobs"
+  },
+  {
+    "id": "gandaki-edd-85",
+    "level": "Province",
+    "office": "Gandaki Education Development Division",
+    "district": "",
+    "municipality": "",
+    "ward": "",
+    "province": "Gandaki",
+    "url": "https://edd.gandaki.gov.np/",
+    "topic": "Education"
+  },
+  {
+    "id": "bagmati-moial-554",
+    "level": "Province",
+    "office": "Bagmati Ministry of Internal Affairs and Law",
+    "district": "",
+    "municipality": "",
+    "ward": "",
+    "province": "Bagmati",
+    "url": "https://moial.bagamati.gov.np/",
+    "topic": "Community"
+  },
+  {
+    "id": "immigration-460",
+    "level": "Federal",
+    "office": "Department of Immigration",
+    "district": "",
+    "municipality": "",
+    "ward": "",
+    "province": "",
+    "url": "https://immigration.gov.np/",
+    "topic": "Services"
+  },
+  {
+    "id": "ktm-ward6-buddhist-festival-2083",
+    "level": "Ward",
+    "office": "Kathmandu Ward 6",
+    "district": "Kathmandu",
+    "municipality": "Kathmandu",
+    "ward": "6",
+    "province": "Bagmati",
+    "url": "https://kathmandu.gov.np/np/contents/notices",
+    "topic": "Community"
+  },
+  {
+    "id": "pokhara-ward6-directory",
+    "level": "Ward",
+    "office": "Pokhara Ward 6",
+    "district": "Kaski",
+    "municipality": "Pokhara",
+    "ward": "6",
+    "province": "Gandaki",
+    "url": "https://pokharamun.gov.np/",
+    "topic": "Services"
+  },
+  {
+    "id": "dotm",
+    "level": "Federal",
+    "office": "Department of Transport Management",
+    "district": "",
+    "municipality": "",
+    "ward": "",
+    "province": "",
+    "url": "https://dotm.gov.np/category/publication/",
+    "topic": "Services"
+  }
+]
