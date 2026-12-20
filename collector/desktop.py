@@ -3,7 +3,7 @@ import datetime as dt
 import json, os, sqlite3, subprocess, sys, webbrowser
 from pathlib import Path
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
 from xml.etree import ElementTree as ET
 import local
 
@@ -52,7 +52,7 @@ class Dashboard:
         self.process=None
         root.title('Arko Update  |  Notice Collector')
         root.configure(bg=SOFT)
-        root.minsize(810,570)
+        root.minsize(810,640)
         top=section(root,NAVY);top.pack(fill='x')
         label(top,'Arko Update',17,True,'white').pack(side='left',padx=25,pady=18)
         label(top,'NOTICE COLLECTOR',10,True,'#c2d2e7').pack(side='left')
@@ -65,11 +65,17 @@ class Dashboard:
             cards.columnconfigure(i,weight=1,uniform='stats')
             label(card,name,10,False,MUTED).pack(anchor='w',padx=16,pady=(10,0))
             v=label(card,'…',19,True,TEAL);v.pack(anchor='w',padx=16,pady=(0,10));self.values.append(v)
-        bar=section(panel,SOFT);bar.pack(fill='x',pady=18)
-        self.run=button(bar,'Collect now',self.collect,True);self.run.pack(side='left')
+        scans=section(panel,SOFT);scans.pack(fill='x',pady=(15,0))
+        self.scan_buttons={}
+        for col,(scope,title) in enumerate(local.collect.SCOPES.items()):
+            scans.columnconfigure(col,weight=1,uniform='scan')
+            control=button(scans,title,lambda group=scope:self.collect(group),scope=='All')
+            control.grid(column=col,row=0,sticky='ew',padx=(0,10 if col<2 else 0))
+            self.scan_buttons[scope]=control
+        bar=section(panel,SOFT);bar.pack(fill='x',pady=12)
         button(bar,'Open website',self.open).pack(side='left',padx=10)
         button(bar,'Manage websites',self.manage).pack(side='left')
-        button(bar,'JSON folder',lambda:os.startfile(STATE)).pack(side='left',padx=10)
+        button(bar,'Export JSON',self.export_json).pack(side='left',padx=10)
         button(bar,'View log',self.log).pack(side='right')
         self.status=label(panel,'',11,True);self.status.pack(fill='x',pady=(0,10))
         style=ttk.Style()
@@ -77,7 +83,7 @@ class Dashboard:
         style.configure('Treeview',font=('Segoe UI',10),rowheight=43,foreground=NAVY,background='white',borderwidth=0)
         style.configure('Treeview.Heading',font=('Segoe UI',10,'bold'),padding=9,background='#dfe8f2',foreground=NAVY)
         self.table=ttk.Treeview(panel,show='headings',columns=('site','status','active'),height=4)
-        for k,name,width in [('site','Government office',370),('status','Last check',190),('active','On board',110)]:
+        for k,name,width in [('site','Government office',370),('status','Latest scan',190),('active','Saved (7 days)',135)]:
             self.table.heading(k,text=name,anchor='w');self.table.column(k,width=width,anchor='w')
         self.table.pack(fill='both',expand=True)
         self.table.bind('<Double-1>',self.visit)
@@ -96,12 +102,16 @@ class Dashboard:
     def refresh(self):
         counts=figures()
         disabled=self.disabled()
+        for scope,control in self.scan_buttons.items():
+            total=len(local.collect.selected_sources(scope,disabled))
+            control.config(text=f'{local.collect.SCOPES[scope]} ({total})',
+                           state='disabled' if self.process or not total else 'normal')
         self.values[0].config(text=str(len(SITES.keys()-disabled))+' / '+str(len(SITES)))
         self.values[1].config(text=sum(counts.values()))
         lines=LOG.read_text('utf8',errors='replace').splitlines() if LOG.exists() else []
         for k,s in SITES.items():
             record=next((l for l in lines if l.startswith(k+' ')),'')
-            note='Paused' if k in disabled else 'Check failed' if 'failed' in record else record.split('dated ')[1].split()[0]+' dated links' if 'dated ' in record else 'Waiting'
+            note='Paused' if k in disabled else 'Not selected' if 'excluded' in record else 'Check failed' if 'failed' in record else record.split('dated ')[1].split()[0]+' dated links' if 'dated ' in record else 'Waiting'
             vals=(s['office'],note,counts.get(k,0))
             if self.table.exists(k):self.table.item(k,values=vals)
             else:self.table.insert('','end',iid=k,values=vals)
@@ -115,15 +125,30 @@ class Dashboard:
         self.status.config(text='Checking government websites…' if busy else msg)
     def tick(self):
         if self.process and self.process.poll() is not None:
-            self.run.config(state='normal')
             self.process=None
         try:self.refresh()
         except Exception as err:self.status.config(text=str(err))
         self.root.after(2500,self.tick)
-    def collect(self):
+    def export_json(self):
+        if self.process:
+            return messagebox.showinfo('Export', 'Wait for collection to finish.')
+        source=STATE/'notices.json'
+        if not source.exists():
+            return messagebox.showinfo('Export', 'Run a collection first.')
+        rows=json.loads(source.read_text('utf8'))
+        target=filedialog.asksaveasfilename(title='Export official notices', initialfile='arko-notices.json',
+            defaultextension='.json', filetypes=[('JSON','*.json')])
+        if not target:return
+        if STATE.resolve() in Path(target).resolve().parents:
+            return messagebox.showerror('Export','Choose a folder outside the collector state folder.')
+        compact=[{key:r[key] for key in ('source','date','title','url','topic')} for r in rows]
+        Path(target).write_text(json.dumps(compact,ensure_ascii=False),'utf8')
+        messagebox.showinfo('Export',f'Exported {len(rows)} notices to {target}')
+
+    def collect(self,scope):
         if self.process:return
-        self.process=subprocess.Popen([sys.executable,'-B',str(ROOT/'local.py')],cwd=ROOT,creationflags=FLAGS)
-        self.run.config(state='disabled')
+        self.process=subprocess.Popen([sys.executable,'-B',str(ROOT/'local.py'),'--scope',scope],cwd=ROOT,creationflags=FLAGS)
+        for control in self.scan_buttons.values():control.config(state='disabled')
         self.status.config(text='Checking government websites…')
     def open(self):
         subprocess.Popen([sys.executable,'-B',str(ROOT/'local.py'),'--open'],cwd=ROOT,creationflags=FLAGS)

@@ -102,7 +102,16 @@ function mostRead(){
  return `<section class="popular"><h2>${t('Most read · Last 7 days','सात दिनमा धेरै पढिएका')}</h2>${list.map((s,i)=>`<a href="${href(s)}"><b>${i+1}</b><strong>${esc(copy(s).title)}</strong><small>${opens[s.id]} ${t('opens','पटक खोलिएको')}</small></a>`).join('')}</section>`;
 }
 const leadItems=()=>ordered().slice(0,4);
+const narrow=matchMedia('(max-width:660px)');
+narrow.addEventListener('change',()=>{if(loaded)draw()});
+function swipeFeed(list){
+ return list.map((s,i)=>`<article class="snapStory">${picture(s,i===0)}
+ <div class="storyText">${meta(s)}<h2><a href="${href(s)}">${esc(copy(s).title)}</a></h2><p>${esc(copy(s).summary)}</p>
+ <div class="row"><a class="primary" href="${href(s)}">${t('Read story','पूरा पढ्नुहोस्')} ›</a>
+ ${mark(s,true)}${mark(s)}<button class="icon" data-do="share" data-id="${esc(s.id)}" aria-label="${t('Share','सेयर')}">${svg('share')}</button></div></div></article>`).join('');
+}
 function home(){
+ if(narrow.matches&&news.length)return swipeFeed(ordered());
  const first=leadItems(),s=first[slide]||first[0];
  const rest=ordered().filter(item=>item!==s);
  const side=rest.slice(0,4),tail=rest.slice(4);
@@ -154,6 +163,7 @@ function draw(){
  watchArticle();
  const r=route(),story=r.startsWith('story/');
  if(r==='local'&&near&&!waiting&&!geoError&&!origin)return locate();
+ document.body.classList.toggle('swipeFeed',narrow.matches&&['all','local'].includes(r));
  drawHeader();
  const s=story?find(r.slice(6)):null;
  countStory(s);
@@ -482,10 +492,9 @@ function ticker(){
  const list=headlineList(),s=list[slideNo%list.length];if(!s){lane.innerHTML='';slideNo=0;return}
  const hot=isBreaking(s);
  const target=s.level?'href="#notice/'+encodeURIComponent(s.id)+'"':'href="'+href(s)+'"';
- lane.innerHTML=`<span class="flag ${hot?'hot':''}">${hot?t('Breaking','ब्रेकिङ'):t('Headlines','शीर्ष खबर')}</span>
- <a class="tickerLink" ${target} data-notice-id="${s.level?esc(s.id):''}" >${s.level?svg('office'):picture(s)}<strong>${esc(s.level?(ne?s.ne:s.title):copy(s).title)}</strong></a>
- <div class="motion">${button('pause',paused?'play':'pause',paused?t('Play headlines','चलाउनुहोस्'):t('Pause headlines','रोक्नुहोस्'))}
- <div class="dots">${Array.from({length:Math.min(3,list.length)},(_,i)=>`<i class="${i===(slideNo%list.length)%3?'on':''}"></i>`).join('')}</div></div>`;
+ lane.innerHTML=`<a class="tickerLink" ${target} data-notice-id="${s.level?esc(s.id):''}">
+ <span class="tickerMedia">${s.level?svg('office'):picture(s)}${hot?'<span class="flag hot">'+t('Breaking','ब्रेकिङ')+'</span>':''}</span>
+ <strong>${esc(s.level?(ne?s.ne:s.title):copy(s).title)}</strong></a>`;
  lane.querySelector('.tickerLink').animate?.([{transform:'translateX(25px)',opacity:.4},{transform:'translateX(0)',opacity:1}],{duration:paused?0:350});
 }
 let wasHot='';
@@ -495,7 +504,7 @@ setInterval(()=>{
  if(wasHot!==hot){wasHot=hot;slideNo=0;ticker();if(route()==='breaking')draw();return}
  if(paused||$('#ticker:focus-within')||$('#ticker:hover'))return;
  slideNo=(slideNo+1)%Math.max(1,headlineList().length);ticker();
-},5500);
+},10000);
 let swipeX=null;
 document.addEventListener('pointerdown',e=>{swipeX=e.target.closest('#ticker')?e.clientX:null});
 document.addEventListener('pointerup',e=>{
@@ -521,6 +530,7 @@ const localItems=()=>near?news.filter(s=>inLocal(s)&&distance(s)<=radius).sort((
 function localPage(){
  const list=localItems();
  const noLocation=near&&!origin;
+ if(narrow.matches&&!noLocation&&list.length)return swipeFeed(list);
  return `<section class="localPage">
  ${noLocation?`<p class="hint">${waiting?t('Finding your location…','स्थान खोजिँदैछ…'):t('Location unavailable. Choose your area in Profile → News area.','स्थान उपलब्ध छैन। प्रोफाइल → समाचार क्षेत्रबाट आफ्नो क्षेत्र छान्नुहोस्।')}</p>`:''}
  ${noLocation?'':list.length?grid(list):empty(t('No matching local stories','स्थानीय समाचार भेटिएन'),near?t('Adjust the radius in Profile → News area.','प्रोफाइल → समाचार क्षेत्रबाट दायरा बढाउनुहोस्।'):t('Choose a different district or ward.','अर्को जिल्ला वा वडा छान्नुहोस्।'))}</section>`;
@@ -606,7 +616,6 @@ function noticePage(){
  const links=relatedOffices(noticeQuery);
  return `<section class="board" aria-label="${label.notices()}">
  ${searchForm('noticeSearch',t('Search notices, places or offices','सूचना, ठाउँ वा कार्यालय खोज्नुहोस्'),noticeQuery)}
- ${readerEmail?`<button class="primary addNotice" data-do="submitNotice">+ ${t('Submit a notice','सूचना पठाउनुहोस्')}</button>`:''}
  <div id="noticeMatches"  aria-live="polite">
  ${soundHint(queryTerms(noticeQuery),matching)}${matching.map(noticeRow).join('')|| (links?'':`<p class="hint">${noticeQuery.trim()?t('No matching notices or offices.','मिल्दो सूचना वा कार्यालय छैन।'):t('No published notices for your area yet. Search for an office above.','तपाईंको क्षेत्रमा हाल प्रकाशित सूचना छैन। माथि कार्यालय खोज्नुहोस्।')}</p>`)}${links}</div></section>`;
 }
@@ -897,9 +906,9 @@ async function downloadPoster(s){
  }catch{toast(t('Bookmarked. Image unavailable. Tap Save to retry.','सुरक्षित भयो। तस्बिरका लागि फेरि थिच्नुहोस्।'))}
  finally{downloading.delete(s.id)}
 }
-async function share(){
- const s=find(route().slice(6));if(!s)return;
- const link=location.href,title=copy(s).title;
+async function share(id){
+ const s=find(id||route().slice(6));if(!s)return;
+ const link=new URL(href(s),location.href).href,title=copy(s).title;
  try{
   if(navigator.share)await navigator.share({title,url:link});
   else{await navigator.clipboard.writeText(link);toast(t('Link copied','लिङ्क प्रतिलिपि गरियो'))}
@@ -938,7 +947,7 @@ document.addEventListener('click',e=>{
  case 'like':toggleMark(id,true);break;
  case 'saved':case 'liked':go(k);break;
  case 'font':size=(size+1)%3;store('size',size);$('.prose').style.setProperty('--size',[1.18,1.36,1.58][size]+'rem');progress();break;
- case 'share':share();break;
+ case 'share':share(id);break;
  case 'search':search();break;
 
  case 'settings':place(true);break;

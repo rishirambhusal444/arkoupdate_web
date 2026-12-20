@@ -4,7 +4,7 @@ const get = sel => document.querySelector(sel);
 const view=get('#view'), statusBox=get('#status');
 let identity=null, page='login', records=[], pending=false;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const names={posters:'Poster editor',terms:'Role agreements',local:'Local',national:'National',international:'International',ne:'Nepali',en:'English',applications:'Role applications',apply:'Apply for a role',reader:'Reader',admin:'Admin',settings:'Sign-up settings',permissions:'Roles & permissions',super_admin:'Super Admin',senior_editor:'Senior editor',editor:'Editor',contributor:'Contributor',reporter:'Reporter',
+const names={bulk:'Import notices',posters:'Poster editor',terms:'Role agreements',local:'Local',national:'National',international:'International',ne:'Nepali',en:'English',applications:'Role applications',apply:'Apply for a role',reader:'Reader',admin:'Admin',settings:'Sign-up settings',permissions:'Roles & permissions',super_admin:'Super Admin',senior_editor:'Senior editor',editor:'Editor',contributor:'Contributor',reporter:'Reporter',
  login:'Sign in', register:'Apply as a reporter', users:'Manage accounts',newUser:'Reader sign-up',mine:'My stories',write:'New story',queue:'Review queue',inbox:'Notice inbox',notices:'Notice desk'};
 const btn=(action,name=names[action],cls='',id='')=>`<button type="button" data-action="${action}" data-id="${esc(id)}" class="${cls}">${esc(name)}</button>`;
 const input=(name,label,value='',type='text',extra='required')=>`<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
@@ -350,6 +350,7 @@ async function openPage(next,id){
  const role=identity?.role, tabs=isManager(role)?['users',...(role==='super_admin'?['applications','newUser','settings']:[]),'terms','permissions']:['mine','write','inbox','notices'];
  if(['editor','senior_editor'].includes(role))tabs.unshift('queue');
  if(isManager(role)||['editor','senior_editor'].includes(role))tabs.push('posters');
+ if(['editor','senior_editor','super_admin'].includes(role))tabs.push('bulk');
  get('#nav').innerHTML=identity?tabs.map(k=>btn(k,names[k],page===k?'on':'')).join('')+btn('refresh','Refresh'):'';
  get('#session').innerHTML=identity?`<details class="accountMenu"><summary>Profile</summary>
  <div><strong>${names[role]}</strong><span>${esc(identity.username)}</span><small>${esc(identity.email)}</small>
@@ -358,6 +359,32 @@ async function openPage(next,id){
  ${btn('changePassword','Change password','outline')}
  ${btn('logout','Sign out','outline')}</div></details>`:'';
  startInbox();
+ if(next==='bulk' && tabs.includes('bulk')){
+  view.innerHTML=heading('Import notices','Choose a desktop JSON export. An independent editor must approve notices before publication.')+
+   '<article><label>Notice file <input id="bulkFile" type="file" accept=".json,application/json"></label><button id="bulkPreview">Preview notices</button> <button id="bulkSubmit" class="primary" hidden>Send for review</button><p id="bulkSummary" role="status"></p><div id="bulkList"></div></article>';
+  const file=get('#bulkFile'),preview=get('#bulkPreview'),send=get('#bulkSubmit'),summary=get('#bulkSummary'),list=get('#bulkList');
+  let rows;
+  file.onchange=()=>{rows=null;send.hidden=true;summary.textContent='';list.replaceChildren()};
+  async function upload(commit){
+   file.disabled=preview.disabled=send.disabled=true;
+   try{
+    if(!commit){
+     file.onchange();
+     if(!file.files.length||file.files[0].size>8000000)throw Error('Choose a JSON file up to 8 MB.');
+     rows=JSON.parse(await file.files[0].text());
+    }
+    const data=await api('/newsroom/import-notices/'+(commit?'submit':'preview'),'POST',rows);
+    summary.textContent=data.count+(commit?' sent for review':' ready')+' · '+data.duplicates+' duplicates · '+data.expired+' expired';
+    send.hidden=commit||!data.count;
+    list.innerHTML=commit?'':data.items.map(n=>'<p><strong>'+esc(n.title)+'</strong><br>'+esc(n.office)+' · '+esc(n.date)+'</p>').join('');
+    if(commit){rows=null;file.value=''}
+   }catch(err){summary.textContent=err.message;send.hidden=true}
+   finally{file.disabled=preview.disabled=send.disabled=false}
+  }
+  preview.onclick=()=>upload(false);
+  send.onclick=()=>upload(true);
+  return;
+ }
  if(next==='posters')return openPosterEditor(id);
  if(next==='inbox'){
   view.innerHTML=inboxLayout();

@@ -58,9 +58,19 @@ check(ordered()[0].category==='Sports','sort');
 const home=$('#homeQuery');
 check(home.offsetWidth>90&&home.form.querySelector('button').offsetWidth>=36,'header search');
 check(document.documentElement.scrollWidth<=innerWidth,'horizontal overflow');
+if(narrow.matches){
+ const feed=$('#main'),cards=feed.querySelectorAll('.snapStory');
+ check(cards.length>1&&feed.clientHeight>100&&feed.scrollHeight>feed.clientHeight,'mobile feed');
+ const fixed=['.pinnedHeader','.navline','#ticker','#mobile'].map(sel=>$(sel).getBoundingClientRect().top);
+ feed.scrollTop=feed.clientHeight;
+ check(Math.abs(cards[1].getBoundingClientRect().top-feed.getBoundingClientRect().top)<2,'second swipe card');
+ check(['.pinnedHeader','.navline','#ticker','#mobile'].every((sel,i)=>$(sel).getBoundingClientRect().top===fixed[i]),'fixed navigation');
+ feed.scrollTop=0;
+}else{
 window.scrollTo(0,400);
 check(scrollY>100&&Math.abs($('.pinnedHeader').getBoundingClientRect().top)<1&&$('.navline').getBoundingClientRect().top<0,'sticky header');
 window.scrollTo(0,0);
+}
 home.value='क्रिकेट';home.form.querySelector('button').click();
 check(panel.open&&$('#query').value===home.value&&$('#results a'),'submit from header');
 check(topicScores().sports===3,'count submit once');
@@ -125,6 +135,6 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             f'--user-data-dir={folder}/profile{width}', f'--window-size={width},840',
             '--virtual-time-budget=15000', '--dump-dom', page.as_uri()
         ], capture_output=True, timeout=60, check=True)
-        if b'<body>GUEST_PASS</body>' not in result.stdout:
+        if b'>GUEST_PASS</body>' not in result.stdout:
             raise AssertionError(result.stdout[-450:].decode('utf8','replace'))
         print('Guest reader passed at width',width)

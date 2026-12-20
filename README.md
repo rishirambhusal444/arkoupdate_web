@@ -1,6 +1,6 @@
 # Arko Update web reader and newsroom
 
-Version 0.5.1 includes the bilingual news reader, FastAPI backend, editorial control room and public office directory. The Android source is maintained separately.
+Version 0.5.2 includes the bilingual news reader, FastAPI backend, editorial control room and public office directory. The Android source is maintained separately.
 
 ## Run locally on Windows
 
@@ -30,7 +30,12 @@ Run these commands from the repository root after installing the development dep
     backend\.venv\Scripts\python.exe web\test-guest.py
     backend\.venv\Scripts\python.exe web\export-newsroom.py
 
-The static reader supports guest browsing. Accounts and approvals require the backend. Read [Notice board and directory](docs/NOTICE_DIRECTORY.md) for coverage and updates. The optional desktop collector and PHP export are separate from the moderated newsroom.
+The static reader supports guest browsing. Accounts and approvals require the backend. Read [Notice board and directory](docs/NOTICE_DIRECTORY.md) for coverage and updates. The desktop JSON export feeds the moderated newsroom. The standalone PHP demonstration uses a separate database and import key. Keep that demonstration local if you need role-based access.
+
+## Notice imports
+Run Open-Arko-Collector.cmd after installing collector/requirements.txt into the backend environment. Select all enabled sources, municipalities or federal offices. Four sources currently support automated extraction. The office directory also includes links without automated extraction.
+
+Export JSON, then open Open-Arko-Import.cmd and sign in. Verified editors, senior editors and super admins can preview and submit the combined seven-day export under Import notices. A different editor must review each submission in Notice desk. Only senior editors can approve federal notices. Keep collector/php/sources.json with the server to validate sources. The published board hides expired imports, while moderation records remain stored.
 
 ## Data
 

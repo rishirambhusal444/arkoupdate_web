@@ -1,4 +1,5 @@
 """Editorial imports and moderated community submissions. Only the source checker can retrieve fixed public listings."""
+from .bulk_notices import cutoff
 import base64
 import hashlib
 import time
@@ -134,7 +135,8 @@ def mount_notices(app, db, contributor, editor, Bulletin, portal, NoticeState, r
     @app.get("/notices.json")
     def board(s=Depends(db)):
         items = s.scalars(select(Bulletin).where(Bulletin.status == "published", Bulletin.reviewer.is_not(None)))
-        return sorted([dict(b.data, id=b.id) for b in items], key=lambda n: n["date"], reverse=True)
+        first=cutoff()
+        return sorted([dict(b.data, id=b.id) for b in items if not b.data.get("collector") or b.data["date"]>=first], key=lambda n: n["date"], reverse=True)
 
     @app.get(path)
     def desk(u=Depends(contributor), s=Depends(db)):
@@ -191,6 +193,8 @@ def mount_notices(app, db, contributor, editor, Bulletin, portal, NoticeState, r
         b = s.get(Bulletin, bid)
         if not b:
             raise HTTPException(404, "Notice unavailable")
+        if d.action == "publish" and b.data.get("collector") and b.data["date"]<cutoff():
+            raise HTTPException(409,"Imported notice expired")
         if u.id == b.author or (b.data["level"] == "Federal" and u.role != "senior_editor"):
             raise HTTPException(403, "An independent editor is required. Federal notices require a senior editor.")
         values = {"status": "published" if d.action == "publish" else "rejected", "reviewer": u.id}

@@ -44,7 +44,7 @@ before = script.index("  const json=async file=>")
 after = script.index("  let officePromise;", before)
 script = script[:before] + "  const json=async file=>edition[file];\n" + script[after:]
 script = script.replace("'media/'+s.id+'.jpg'", "pictures[s.id]")
-script = script.replace("const link=location.href", "const link=s.references[0]?.url || ''")
+script = script.replace("const link=new URL(href(s),location.href).href", "const link=s.references[0]?.url || ''")
 script = "const edition=" + dumps(data) + ", pictures=" + dumps(pictures) + ";\n" + script
 script = script.replace("</script", r"<\/script")
 page = page.replace('href="mark.svg"', 'href="' + asset('mark.svg', 'image/svg+xml') + '"')

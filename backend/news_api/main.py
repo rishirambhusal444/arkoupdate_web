@@ -1667,6 +1667,8 @@ def create_app(database_url=None, media_dir=None):
                     if re.fullmatch(r"https://[a-zA-Z0-9.-]+[.]gov[.]np/[^\s]*", r.url)]
 
     if (portal / "index.html").is_file():
+        from .bulk_notices import mount_bulk
+        mount_bulk(app, db, identity, Bulletin)
         from .notices import mount_notices
         def registered_user(digest=Depends(reader_guard), s=Depends(db)):
             return web_staff(s, digest) or reader_identity(digest, s)

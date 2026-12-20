@@ -148,11 +148,20 @@ def flush_queue(db,send):
         print('Acknowledged:',len(batch),'new on server:',result['inserted'])
 
 
+SCOPES={'All':'Collect all','Municipality':'Municipalities only','Federal':'Federal offices only'}
+
+def selected_sources(scope, disabled):
+    if scope not in SCOPES:
+        raise ValueError('Unknown collection scope')
+    return [key for key,site in SITES.items()
+            if key not in disabled and (scope=='All' or site['level']==scope)]
+
 def main(local_send=None):
     cli=argparse.ArgumentParser()
     cli.add_argument('--send',action='store_true')
     cli.add_argument('--retry-only',action='store_true')
     cli.add_argument('--state',type=Path,default=ROOT/'state')
+    cli.add_argument('--scope',choices=SCOPES,default='All')
     args=cli.parse_args()
     args.state.mkdir(parents=True,exist_ok=True)
     today=dt.datetime.now(dt.timezone(dt.timedelta(hours=5,minutes=45))).date()
@@ -170,7 +179,10 @@ def main(local_send=None):
         def check(key):
             return parse(key,read_listing(key))
         # Only distinct hosts run in parallel. SQLite stays on the calling thread.
-        keys=[k for k in SITES if k not in disabled]
+        keys=selected_sources(args.scope, disabled)
+        print('Scope',args.scope,len(keys),flush=True)
+        for key in SITES.keys()-disabled-set(keys):
+            print(key,'excluded',flush=True)
         hosts={urlsplit(SITES[k]['url']).hostname for k in keys}
         workers=4 if len(hosts)==len(keys) else 1
         for key in disabled:
@@ -194,6 +206,7 @@ def main(local_send=None):
     elif args.send:
         upload(db,endpoint,os.getenv('ARKO_TOKEN',''))
     print('Pending',db.execute('SELECT count(*) FROM queue WHERE payload IS NOT NULL').fetchone()[0])
+    db.close()
     return int(bool(failures))
 
 

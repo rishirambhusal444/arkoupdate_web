@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>Import notices · Arko Update</title>
+<style>
+@font-face{font-family:Arko;src:url(fonts/manrope.ttf)}
+body{margin:0;color:#13223d;background:#f3f6fa;font:550 16px/1.55 Arko,system-ui}
+header{background:white;border-bottom:1px solid #dce3ed}nav,main{max-width:810px;margin:auto;padding:22px}
+nav{display:flex;align-items:center;font-size:23px;letter-spacing:-1px;font-weight:850}
+img{width:31px;margin-right:5px}b{color:#dc183a}nav a{margin-left:auto;font-size:14px;letter-spacing:0}
+a{color:#1658aa;text-decoration:none}article{background:white;padding:clamp(16px,4vw,34px);border:1px solid #dde3eb;border-radius:18px}
+h1{font-size:28px;margin:5px 0}p,small{color:#526481}label{display:block;font-weight:800;margin:17px 0}
+input{display:block;padding:13px;border:1px solid #ccd6e3;border-radius:10px;font:inherit;font-weight:500;width:100%;box-sizing:border-box;margin-top:6px}
+button{border:0;border-radius:28px;padding:13px 22px;color:white;background:#183055;font:inherit;font-weight:800;cursor:pointer}
+#publish{background:#db193d}button:disabled{opacity:.55}section{display:flex;gap:12px;flex-wrap:wrap}
+#status{background:#eef4fc;border-radius:9px;padding:13px;margin:17px 0}#status:empty{display:none}
+#items div{padding:15px 0;border-bottom:1px solid #dee5ee}small{display:block}#items{max-height:46vh;overflow:auto;overflow-wrap:anywhere}
+</style>
+<header><nav><img src="mark.svg" alt="">Arko<b>Update</b><a href="./#notices">Notice Board ↗</a></nav></header>
+<main><article><small>CONTROL ROOM　 /　 OFFICIAL NOTICES</small><h1>Import notices</h1>
+<p>Choose the JSON export from the desktop collector. Only approved sources from the last seven days are eligible.</p>
+<form><label>Import key<input type="password" id="key" autocomplete="off" required minlength="32"></label>
+<label>Notice file<input id="file" type="file" accept=".json,application/json" required></label>
+<section><button id="preview">Preview notices</button><button id="publish" hidden type="button">Publish all</button></section></form>
+<div role="status" id="status"></div><div id="items"></div></article></main>
+<script>
+const el=id=>document.getElementById(id), file=el('file'),key=el('key'),publish=el('publish'),msg=el('status'),items=el('items');
+let payload;
+function reset(){payload=null;publish.hidden=true;msg.textContent='';items.replaceChildren()}
+file.onchange=key.oninput=reset;
+async function request(mode){
+ if(location.protocol!=='https:'&&!['localhost','127.0.0.1'].includes(location.hostname))throw Error('Use HTTPS to protect your import key.');
+ const res=await fetch('notices.php?import='+mode,{method:'POST',redirect:'error',body:payload,headers:{Authorization:'Bearer '+key.value,'Content-Type':'application/json'}});
+ if(!res.ok)throw Error(({401:'Check the import key and server configuration.',405:'This board is read-only.',413:'Choose a file under 8 MB.',422:'Invalid export. Check dates, sources and links. Maximum 5,000 notices.'})[res.status]||'Request failed. Preview again to check the board.');
+ return res.json()
+}
+async function run(send){
+ for(const x of document.forms[0].elements)x.disabled=true;
+ try{
+ if(!send){
+ reset();
+ if(file.files[0].size>8000000)throw Error('Choose a file under 8 MB.');
+ payload=await file.files[0].text();
+ const data=await request('preview');
+ msg.textContent=data.items.length+' ready  ·  '+data.duplicates+' duplicates  ·  '+data.expired+' expired';
+ for(const r of data.items){
+ const row=document.createElement('div'),a=document.createElement('a'),meta=document.createElement('small');
+ a.textContent=r.title;a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';
+ meta.textContent=[r.office,r.date,r.topic].join(' · ');row.append(a,meta);items.append(row)
+ }
+ publish.hidden=!data.items.length;publish.textContent='Publish all ('+data.items.length+')';
+ }else{
+ const data=await request('publish');reset();key.value='';
+ msg.textContent=data.inserted+' published · '+(data.accepted-data.inserted)+' duplicates · '+data.expired+' expired. Open the Notice Board to view.';
+ }
+ }catch(e){reset();msg.textContent=e.message}
+ finally{for(const x of document.forms[0].elements)x.disabled=false}
+}
+document.forms[0].onsubmit=e=>{e.preventDefault();run(false)};
+publish.onclick=()=>{if(payload)run(true)};
+</script></html>
