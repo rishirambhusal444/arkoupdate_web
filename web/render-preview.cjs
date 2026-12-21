@@ -13,3 +13,17 @@ fs.writeFileSync(index,html);
 for (const name of ['stories','office-links','notices','reader-config'])
   JSON.parse(fs.readFileSync(path.join(target,name+'.json'),'utf8'));
 
+
+// Keep the static sample accessible while routing the main address to the online newsroom.
+fs.writeFileSync(path.join(target, 'preview.html'),html);
+const newsroom='https://arko-update-newsroom.onrender.com';
+for(const route of ['','control']) {
+  const dir=path.join(target,route);
+  fs.mkdirSync(dir,{recursive:true});
+  const url=newsroom+(route?'/control/':'/');
+  fs.writeFileSync(path.join(dir,'index.html'),`<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Arko Update</title>
+<script>location.replace('${url}'+location.hash)</script>
+<a href="${url}">Open Arko Update</a></html>`);
+}

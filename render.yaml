@@ -4,7 +4,7 @@ services:
     runtime: static
     buildCommand: node web/render-preview.cjs
     staticPublishPath: ./render-public
-    autoDeployTrigger: off
+    autoDeployTrigger: commit
     headers:
       - path: /*
         name: X-Robots-Tag
