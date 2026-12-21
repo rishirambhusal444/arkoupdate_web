@@ -1038,7 +1038,7 @@ async function init(){
   const config=await json('reader-config.json').catch(()=>null);
   countOpens=config?.story_opens===true;
   accepting=config?.applications===true;
-  signups=config?.readers!==false&&config?.usernames===true;
+  signups=config?.password_signup!==false&&config?.readers!==false&&config?.usernames===true;
   accountsEnabled=config?.editor_docs===true&&config?.usernames===true&&config?.reader_auth===true&&window.isSecureContext;
   googleEnabled=accountsEnabled&&config?.google===true;
   if(accountsEnabled)await readerRequest('me').catch(()=>{});

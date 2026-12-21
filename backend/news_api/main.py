@@ -1556,7 +1556,7 @@ def create_app(database_url=None, media_dir=None):
 
     @app.get("/reader-config.json", include_in_schema=False)
     def reader_config(s=Depends(db)):
-        return {"control": "/control/", "reader_auth": True, "unified": True, "usernames": True, "editor_docs": True, "role_documents": True, "story_opens": True, "email_verification": True, "google": bool(google_signin.client_id()), **signup_options(s)}
+        return {"control": "/control/", "reader_auth": True, "unified": True, "usernames": True, "editor_docs": True, "role_documents": True, "story_opens": True, "email_verification": True, "google": bool(google_signin.client_id()), "password_signup": bool(email_codes.settings()), **signup_options(s)}
 
     app.mount("/control", StaticFiles(directory=Path(__file__).resolve().parents[1] / "control",
                                     html=True), name="control")

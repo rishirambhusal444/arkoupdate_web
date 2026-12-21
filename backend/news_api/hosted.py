@@ -2,7 +2,8 @@
 import base64
 import hashlib
 import os
-from sqlalchemy import select
+from sqlalchemy import select, text
+from . import google_signin
 from sqlalchemy.engine import make_url
 from .main import create_app, User, SignupOptions, password_hash, sync_names
 
@@ -20,6 +21,20 @@ def provision(s, credentials):
         s.add(SignupOptions(id=1,readers=False,applications=False))
     s.commit()
 
+def enable_google_readers_once(s):
+    # Preserve future changes to the administrator's registration switch.
+    if not google_signin.client_id():
+        return
+    s.execute(text("CREATE TABLE IF NOT EXISTS hosted_migrations (name VARCHAR(80) PRIMARY KEY)"))
+    applied = s.execute(text(
+        "INSERT INTO hosted_migrations (name) VALUES ('google_readers_v1') "
+        "ON CONFLICT (name) DO NOTHING RETURNING name"
+    )).scalar()
+    if applied:
+        s.get(SignupOptions, 1).readers = True
+    s.commit()
+
+
 def create_hosted():
     url=make_url(os.environ["NEWS_DATABASE_URL"])
     if url.drivername not in ("postgres","postgresql","postgresql+psycopg"):
@@ -32,4 +47,5 @@ def create_hosted():
             ("superadmin","super_admin",os.environ["ARKO_ADMIN_PASSWORD"]),
             ("publisher","editor",os.environ["ARKO_PUBLISHER_PASSWORD"]),
             ("reviewer","senior_editor",os.environ["ARKO_REVIEWER_PASSWORD"])])
+        enable_google_readers_once(session)
     return app

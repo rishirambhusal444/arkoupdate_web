@@ -32,3 +32,17 @@ def test_hosted_publication(tmp_path):
         decision={'action':'publish','reason':'Evidence checked','importance':5,'scope':'national'}
         assert client.post(f'/editorial/{key}/decision',headers=reviewer,json=decision).status_code==200
         assert client.get('/reader-feed.json').json()[0]['id']==key
+
+def test_google_signup_respects_later_admin_changes(tmp_path, monkeypatch):
+    from news_api.hosted import enable_google_readers_once, SignupOptions
+    app = create_app(f"sqlite:///{tmp_path/'google.db'}", tmp_path/'media')
+    with app.state.sessions() as s:
+        provision(s, [('publisher','editor',secrets.token_hex(20))])
+        monkeypatch.setenv("ARKO_GOOGLE_CLIENT_ID", "123-test.apps.googleusercontent.com")
+        enable_google_readers_once(s)
+        options = s.get(SignupOptions, 1)
+        assert options.readers and not options.applications
+        options.readers = False
+        s.commit()
+        enable_google_readers_once(s)
+        assert not s.get(SignupOptions, 1).readers
