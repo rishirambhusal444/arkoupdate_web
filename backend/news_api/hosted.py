@@ -37,6 +37,18 @@ def enable_google_readers_once(s):
     s.commit()
 
 
+def enable_role_applications_once(s):
+    """Open the reader-to-newsroom application path once; admins retain the switch."""
+    s.execute(text("CREATE TABLE IF NOT EXISTS hosted_migrations (name VARCHAR(80) PRIMARY KEY)"))
+    applied = s.execute(text(
+        "INSERT INTO hosted_migrations (name) VALUES ('role_applications_v1') "
+        "ON CONFLICT (name) DO NOTHING RETURNING name"
+    )).scalar()
+    if applied:
+        s.get(SignupOptions, 1).applications = True
+    s.commit()
+
+
 def promote_verified_google_owner_once(s):
     """Move one explicitly configured, Google-linked reader to the staff directory."""
     email = os.environ.get("ARKO_OWNER_GOOGLE_EMAIL", "").strip().lower()
@@ -73,4 +85,5 @@ def create_hosted():
             ("reviewer","senior_editor",os.environ["ARKO_REVIEWER_PASSWORD"])])
         enable_google_readers_once(session)
         promote_verified_google_owner_once(session)
+        enable_role_applications_once(session)
     return app

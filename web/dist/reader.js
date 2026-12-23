@@ -673,7 +673,7 @@ let staffRole='',readerName='',application=null,accepting=false;
 function membership(){
  const role=staffRole==='super_admin'?t('Super Admin','सुपर एडमिन'):staffRole?t(...roleNames[staffRole]):t('Reader','पाठक');
  return `<div class="memberCard"><b aria-hidden="true">${esc(readerName.slice(0,1).toUpperCase())}</b><div><strong>${esc(readerName)}</strong><small>${esc(readerEmail)}</small></div><span>${role}</span></div>
- <button class="primary" data-do="controlRoom">${svg('layers')} ${t('Go to Control Room','नियन्त्रण कक्षमा जानुहोस्')}</button>
+ <button class="primary" data-do="controlRoom">${svg('layers')} ${staffRole?t('Go to Control Room','नियन्त्रण कक्षमा जानुहोस्'):t('Request a newsroom role','न्यूजरूम भूमिकाका लागि आवेदन दिनुहोस्')}</button>
  <div class="memberActions"><button data-do="readerPassword">${t("Change password","पासवर्ड परिवर्तन")}</button><button data-do="readerLogout">${t('Sign out','लगआउट गर्नुहोस्')}</button></div>`;
 }
 function requestRole(){
@@ -978,9 +978,9 @@ document.addEventListener('click',e=>{
    go(near?'local':route()==='notices'?'notices':'local');break}
  case 'controlRoom':
   if(staffRole){location.assign('/control/#resume');break}
+  if(accepting&&application?.status!=='pending'){requestRole();break}
   show(t('Control Room','नियन्त्रण कक्ष'),`<div class="loginChoices">
    <strong>${t('Reader','पाठक')} · ${esc(readerName)}</strong>
-   <button data-do="submitNotice">${t('Submit a notice','सूचना पठाउनुहोस्')}</button>
    ${application?`<p>${t(...roleNames[application.role])} · ${application.status==='pending'?t('Awaiting review','समीक्षामा'):t('Declined','अस्वीकृत')} ${esc(application.note)}</p>`:''}
    ${application?.status==='pending'?'':accepting?`<button class="primary" data-do="applyRole">${t('Apply for a role','भूमिकाका लागि आवेदन')}</button>`:`<p>${t('Applications are closed.','आवेदन बन्द छ।')}</p>`}
    <p>${t('Super Admin approval unlocks tools for your role.','सुपर एडमिनको स्वीकृतिपछि भूमिकाअनुसार काम गर्न सक्नुहुन्छ।')}</p></div>`);

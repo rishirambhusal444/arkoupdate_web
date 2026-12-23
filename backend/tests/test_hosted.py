@@ -48,6 +48,19 @@ def test_google_signup_respects_later_admin_changes(tmp_path, monkeypatch):
         assert not s.get(SignupOptions, 1).readers
 
 
+def test_role_applications_open_once_and_admin_can_close_them(tmp_path):
+    from news_api.hosted import enable_role_applications_once, SignupOptions
+    app = create_app(f"sqlite:///{tmp_path/'roles.db'}", tmp_path/'media')
+    with app.state.sessions() as s:
+        provision(s, [('publisher', 'editor', secrets.token_hex(20))])
+        enable_role_applications_once(s)
+        assert s.get(SignupOptions, 1).applications
+        s.get(SignupOptions, 1).applications = False
+        s.commit()
+        enable_role_applications_once(s)
+        assert not s.get(SignupOptions, 1).applications
+
+
 def test_verified_google_owner_promotion_is_single_use(tmp_path, monkeypatch):
     from sqlalchemy import select
     from news_api.hosted import promote_verified_google_owner_once
