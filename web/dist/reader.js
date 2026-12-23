@@ -504,7 +504,7 @@ setInterval(()=>{
  if(wasHot!==hot){wasHot=hot;slideNo=0;ticker();if(route()==='breaking')draw();return}
  if(paused||$('#ticker:focus-within')||$('#ticker:hover'))return;
  slideNo=(slideNo+1)%Math.max(1,headlineList().length);ticker();
-},10000);
+},8000);
 let swipeX=null;
 document.addEventListener('pointerdown',e=>{swipeX=e.target.closest('#ticker')?e.clientX:null});
 document.addEventListener('pointerup',e=>{
