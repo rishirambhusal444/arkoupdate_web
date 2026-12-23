@@ -783,7 +783,7 @@ function accountLinks(){
  const reader=googleEnabled?t('Sign in with password','पासवर्डबाट लगइन'):t('Sign in','लगइन गर्नुहोस्');
  return `<div class="loginChoices">
  ${readerEmail?membership():
- `${googleEnabled?'<div id="googleButton" aria-live="polite">Google…</div>':''}<button class="${googleEnabled?'':'primary'}" data-do="readerLogin"  ${accountsEnabled?'':'disabled'}>${reader}</button>`}
+ `${googleEnabled?'<div id="googleButton" aria-live="polite">Google…</div>':''}${googleEnabled&&!signups?'':`<button class="${googleEnabled?'':'primary'}" data-do="readerLogin" ${accountsEnabled?'':'disabled'}>${reader}</button>`}`}
  ${!accountsEnabled?`<small class="hint">${t('This edition is for guest reading. Sign in on the connected web app.','यो संस्करणमा पाहुनाका रूपमा पढ्न सकिन्छ। लगइन गर्न सर्भरमा जोडिएको वेब एप खोल्नुहोस्।')}</small>`:''}
  </div>`;
 }
