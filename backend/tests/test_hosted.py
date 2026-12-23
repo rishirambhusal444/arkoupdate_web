@@ -46,3 +46,41 @@ def test_google_signup_respects_later_admin_changes(tmp_path, monkeypatch):
         s.commit()
         enable_google_readers_once(s)
         assert not s.get(SignupOptions, 1).readers
+
+
+def test_verified_google_owner_promotion_is_single_use(tmp_path, monkeypatch):
+    from sqlalchemy import select
+    from news_api.hosted import promote_verified_google_owner_once
+    from news_api.main import ReaderAccount, GoogleLink, User, ReaderSession
+    app = create_app(f"sqlite:///{tmp_path/'owner.db'}", tmp_path/'media')
+    email = "owner@example.com"
+    monkeypatch.setenv("ARKO_OWNER_GOOGLE_EMAIL", email)
+    with app.state.sessions() as s:
+        reader = ReaderAccount(email=email, password="google-only:")
+        s.add(reader)
+        s.flush()
+        reader_id = reader.id
+        s.add(GoogleLink(subject="verified-google-subject", account_id=reader_id))
+        s.add(ReaderSession(digest="old-reader-session", reader_id=reader_id, expires=9999999999))
+        s.commit()
+        promote_verified_google_owner_once(s)
+        promote_verified_google_owner_once(s)
+        owner = s.scalar(select(User).where(User.email == email))
+        assert owner and owner.id == reader_id and owner.role == "super_admin"
+        assert owner.verified and owner.active
+        assert s.get(ReaderAccount, reader_id) is None
+        assert s.get(ReaderSession, "old-reader-session") is None
+        assert s.get(GoogleLink, "verified-google-subject").account_id == reader_id
+
+
+def test_owner_promotion_rejects_unlinked_reader(tmp_path, monkeypatch):
+    from news_api.hosted import promote_verified_google_owner_once
+    from news_api.main import ReaderAccount
+    import pytest
+    app = create_app(f"sqlite:///{tmp_path/'unlinked.db'}", tmp_path/'media')
+    monkeypatch.setenv("ARKO_OWNER_GOOGLE_EMAIL", "unlinked@example.com")
+    with app.state.sessions() as s:
+        s.add(ReaderAccount(email="unlinked@example.com", password="google-only:"))
+        s.commit()
+        with pytest.raises(RuntimeError, match="Google-linked reader"):
+            promote_verified_google_owner_once(s)

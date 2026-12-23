@@ -2,10 +2,12 @@
 import base64
 import hashlib
 import os
-from sqlalchemy import select, text
+import secrets
+from sqlalchemy import delete, select, text
 from . import google_signin
 from sqlalchemy.engine import make_url
-from .main import create_app, User, SignupOptions, password_hash, sync_names
+from .main import (create_app, User, ReaderAccount, ReaderSession, ReaderBlock,
+                   GoogleLink, SignupOptions, password_hash, sync_names)
 
 def provision(s, credentials):
     if s.scalar(select(User.id).limit(1)):
@@ -35,6 +37,28 @@ def enable_google_readers_once(s):
     s.commit()
 
 
+def promote_verified_google_owner_once(s):
+    """Move one explicitly configured, Google-linked reader to the staff directory."""
+    email = os.environ.get("ARKO_OWNER_GOOGLE_EMAIL", "").strip().lower()
+    if not email:
+        return
+    s.execute(text("CREATE TABLE IF NOT EXISTS hosted_migrations (name VARCHAR(80) PRIMARY KEY)"))
+    if s.execute(text("SELECT name FROM hosted_migrations WHERE name='google_owner_v1'")).scalar():
+        return
+    reader = s.scalar(select(ReaderAccount).where(ReaderAccount.email == email))
+    if (not reader or s.scalar(select(User.id).where(User.email == email))
+            or not s.scalar(select(GoogleLink.subject).where(GoogleLink.account_id == reader.id))
+            or s.get(ReaderBlock, reader.id)):
+        raise RuntimeError("Configured owner must be an active Google-linked reader")
+    s.execute(delete(ReaderSession).where(ReaderSession.reader_id == reader.id))
+    s.add(User(id=reader.id, email=email, password=password_hash(secrets.token_urlsafe(48)),
+               role="super_admin", verified=True, active=True))
+    s.delete(reader)
+    s.flush()
+    s.execute(text("INSERT INTO hosted_migrations (name) VALUES ('google_owner_v1')"))
+    s.commit()
+
+
 def create_hosted():
     url=make_url(os.environ["NEWS_DATABASE_URL"])
     if url.drivername not in ("postgres","postgresql","postgresql+psycopg"):
@@ -48,4 +72,5 @@ def create_hosted():
             ("publisher","editor",os.environ["ARKO_PUBLISHER_PASSWORD"]),
             ("reviewer","senior_editor",os.environ["ARKO_REVIEWER_PASSWORD"])])
         enable_google_readers_once(session)
+        promote_verified_google_owner_once(session)
     return app
