@@ -378,7 +378,7 @@ function setupReviewWorkbench(kind='news'){
    `<form data-${notice?'bulletin':'review'}="${esc(r.id)}">
    ${area(notice?'note':'reason','Feedback to contributor (required when returning or declining)','',(notice?'':'required minlength="5" ')+'rows="3" maxlength="2000" placeholder="Explain what must change or why this was declined"')}
    ${notice?'':group(select('importance','Importance · 5 highest',[1,2,3,4,5],1),select('breaking_hours','Breaking hours · 0 off',[0,1,2,3,6,12,24],0))}
-   ${actions((notice||r.scope==='local'||identity.role==='senior_editor')?submit('Publish',notice?'publish':r.scope==='local'?'local':'national'):'',submit('Return for changes','return','outline'),submit('Decline with feedback','reject','outline'))}</form>`}`;
+   ${actions((notice||r.scope==='local'||identity.role==='senior_editor')?submit('Publish',notice?'publish':r.scope==='local'?'local':r.scope==='international'?'international':'national'):'',submit('Return for changes','return','outline'),submit('Decline with feedback','reject','outline'))}</form>`}`;
  }
  search.oninput=draw;list.onclick=e=>{const b=e.target.closest('[data-review-id]');if(b){selected=b.dataset.reviewId;draw()}};draw();
 }
@@ -425,7 +425,7 @@ async function openPage(next,id){
  const role=identity?.role, tabs=isManager(role)?['overview','users',...(role==='super_admin'?['applications','newUser','settings','terms']:[]),'permissions','operations']:['mine','write','inbox','notices'];
  if(['editor','senior_editor'].includes(role))tabs.unshift('queue','noticeQueue','publishedMine','returnedMine');
  if(['editor','senior_editor'].includes(role))tabs.push('posters');
- if(['editor','senior_editor','super_admin'].includes(role))tabs.push('bulk');
+ if(['editor','senior_editor'].includes(role))tabs.push('bulk');
  get('#nav').innerHTML=identity?tabs.map(k=>btn(k,names[k],page===k?'on':'')).join('')+btn('refresh','Refresh'):'';
  get('#session').innerHTML=identity?`<details class="accountMenu"><summary>Profile</summary>
  <div><strong>${names[role]}</strong><span>${esc(identity.username)}</span><small>${esc(identity.email)}</small>

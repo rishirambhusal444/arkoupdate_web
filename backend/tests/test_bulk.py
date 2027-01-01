@@ -18,9 +18,9 @@ def test_bulk(tmp_path):
         path='/newsroom/import-notices/'
         for mode in ('preview','submit'):
             assert c.post(path+mode,json=[row]).status_code==401
-            for role in ('reader','contributor','admin'):
+            for role in ('reader','contributor','admin','super_admin'):
                 assert c.post(path+mode,json=[row],headers=auth(role)).status_code==403
-        for role in ('editor','senior_editor','super_admin'):
+        for role in ('editor','senior_editor'):
             assert c.post(path+'preview',json=[row],headers=auth(role)).json()['count']==1
         assert c.post(path+'submit',json=[dict(row,url='https://example.org')],headers=auth('editor')).status_code==422
         assert c.post(path+'submit',json=[row,row],headers=auth('editor')).json()['count']==1

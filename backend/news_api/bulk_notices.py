@@ -13,7 +13,7 @@ def cutoff():
 
 def mount_bulk(app, db, identity, Bulletin):
     def importer(user=Depends(identity)):
-        if not user.verified or user.role not in ('editor','senior_editor','super_admin'):
+        if not user.verified or user.role not in ('editor','senior_editor'):
             raise HTTPException(403,'Notice import permission required')
         return user
 
