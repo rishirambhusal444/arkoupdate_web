@@ -5,7 +5,7 @@ const view=get('#view'), statusBox=get('#status');
 let identity=null, page='login', records=[], pending=false;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const names={bulk:'Import notices',posters:'Poster editor',terms:'Role agreements',local:'Local',national:'National',international:'International',ne:'Nepali',en:'English',applications:'Role applications',apply:'Apply for a role',reader:'Reader',admin:'Admin',settings:'Sign-up settings',permissions:'Roles & permissions',super_admin:'Super Admin',senior_editor:'Senior editor',editor:'Editor',contributor:'Contributor',reporter:'Reporter',
- login:'Sign in', register:'Apply as a reporter', users:'Team access',newUser:'Reader sign-up',mine:'My stories',write:'New story',queue:'News review queue',noticeQueue:'Notice review queue',publishedMine:'Published by me',returnedMine:'Returned by me',overview:'Overview',operations:'Backups & releases',inbox:'Notice inbox',notices:'Notice desk'};
+ login:'Sign in', register:'Apply as a reporter', users:'Team access',newUser:'Reader sign-up',mine:'My stories',write:'New story',queue:'News review queue',noticeQueue:'Notice review queue',publishedMine:'Published by me',returnedMine:'Returned / declined by me',overview:'Overview',operations:'Backups & releases',inbox:'Notice inbox',notices:'Notice desk'};
 const btn=(action,name=names[action],cls='',id='')=>`<button type="button" data-action="${action}" data-id="${esc(id)}" class="${cls}">${esc(name)}</button>`;
 const input=(name,label,value='',type='text',extra='required')=>`<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
 const area=(name,label,value='',opts='required')=>`<label>${label}<textarea name="${name}" ${opts}>${esc(value)}</textarea></label>`;
@@ -175,8 +175,11 @@ function users(){
 }
 function myStories(){
  return heading('My stories','Only published articles appear in the reader.')+(records.map(s=>
-  `<article><div class="overline">${esc([s.status,s.scope,s.district,s.event_time].filter(Boolean).join(" · "))}</div><h2>${esc(s.title)}</h2>
-  <p>${esc(s.summary)}</p>${s.review_note?`<blockquote>Editor · ${esc(s.review_note)}</blockquote>`:''}
+  `<article><div class="overline">${esc([{draft:'Draft',submitted:'Awaiting editor review',returned:'Changes requested',rejected:'Declined',published:'Published'}[s.status]||s.status,s.scope,s.district,s.event_time].filter(Boolean).join(" · "))}</div><h2>${esc(s.title)}</h2>
+  <p>${esc(s.summary)}</p>
+  ${s.status==='submitted'?'<p class="reviewStatus">Your story is in the News review queue. An editor will check its facts, sources and presentation before publishing or requesting changes.</p>':''}
+  ${s.review_note?`<blockquote><strong>Editor feedback</strong><br>${esc(s.review_note)}</blockquote>`:''}
+  ${s.status==='returned'?'<p>Update the story using the feedback, then send it for review again.</p>':''}
   ${identity.role.includes('editor')?btn('posters','Edit poster','outline',s.id):''}
   ${['draft','returned'].includes(s.status)?actions(btn('editStory','Edit draft','outline',s.id),btn('submitStory','Send for review','primary',s.id)):'' }
   </article>`).join('')||'<p class="blank">Start a new story to create your first draft.</p>');
@@ -373,17 +376,17 @@ function setupReviewWorkbench(kind='news'){
    <p class="reviewMeta">${notice?'Official notice or contributor submission':'Check the story, location, photo credits and sources'} before publishing.</p>
    ${r.own||r.canReview===false?'<p>An independent eligible editor must review this item.</p>':
    `<form data-${notice?'bulletin':'review'}="${esc(r.id)}">
-   ${area(notice?'note':'reason','Feedback to contributor'+(notice?' (required when returning)':' (required for every decision)'),'',(notice?'':'required minlength="5" ')+'rows="3" maxlength="2000" placeholder="Explain corrections before returning"')}
+   ${area(notice?'note':'reason','Feedback to contributor (required when returning or declining)','',(notice?'':'required minlength="5" ')+'rows="3" maxlength="2000" placeholder="Explain what must change or why this was declined"')}
    ${notice?'':group(select('importance','Importance · 5 highest',[1,2,3,4,5],1),select('breaking_hours','Breaking hours · 0 off',[0,1,2,3,6,12,24],0))}
-   ${actions((notice||r.scope==='local'||identity.role==='senior_editor')?submit('Publish',notice?'publish':r.scope==='local'?'local':'national'):'',submit('Return for changes','return','outline'))}</form>`}`;
+   ${actions((notice||r.scope==='local'||identity.role==='senior_editor')?submit('Publish',notice?'publish':r.scope==='local'?'local':'national'):'',submit('Return for changes','return','outline'),submit('Decline with feedback','reject','outline'))}</form>`}`;
  }
  search.oninput=draw;list.onclick=e=>{const b=e.target.closest('[data-review-id]');if(b){selected=b.dataset.reviewId;draw()}};draw();
 }
 function decisionList(mode){
  const published=mode==='publishedMine';
- const news=records.news.filter(x=>x.decision===(published?'publish':'return'));
- const notices=records.notices.filter(x=>x.status===(published?'published':'returned'));
- return heading(published?'Published by me':'Returned by me',published?'Items you approved for publication.':'Items you returned with feedback for revision.')+
+ const news=records.news.filter(x=>published?x.decision==='publish':['return','reject'].includes(x.decision));
+ const notices=records.notices.filter(x=>published?x.status==='published':['returned','rejected'].includes(x.status));
+ return heading(published?'Published by me':'Returned / declined by me',published?'Items you approved for publication.':'Items you returned for revision or declined with feedback.')+
  [...news.map(x=>({type:'News',...x})),...notices.map(x=>({type:'Notice',...x}))]
  .map(x=>`<article class="decisionCard"><small>${esc(x.type)} · ${esc(x.district||x.office||'')} · ${esc(x.status)}</small><h2>${esc(x.title)}</h2>
  ${x.review_note?`<blockquote>${esc(x.review_note)}</blockquote>`:''}</article>`).join('')||'<p class="blank">No items here yet.</p>';
@@ -584,6 +587,7 @@ view.addEventListener('submit',e=>{
    await api('/newsroom/notices','POST',d);
    await openPage('notices');message('Submitted for independent review.');
   }else if(form.dataset.bulletin){
+   if(['return','reject'].includes(action)&&d.note.trim().length<5)throw Error('Explain the decision to the contributor.');
    await api('/newsroom/notices/'+form.dataset.bulletin+'/decision','POST',{action,note:d.note||''});
    await openPage(page==='noticeQueue'?'noticeQueue':'notices');message('Decision saved.');
   }else if(form.dataset.reviseNotice){
@@ -656,14 +660,16 @@ function noticeDesk({sources,items}){
  ${submit('Send for review','send')}</form>
  <h2>Submissions</h2>
  ${items.map(n=>`<article>
- <small>${esc(n.status)} · ${esc(n.office)} · ${esc(n.level)} · ${esc(n.date)} · Deadline ${esc(n.deadline||'unspecified')}</small>
+ <small>${esc(({pending:'Awaiting notice review',returned:'Changes requested',rejected:'Declined',published:'Published'})[n.status]||n.status)} · ${esc(n.office)} · ${esc(n.level)} · ${esc(n.date)} · Deadline ${esc(n.deadline||'unspecified')}</small>
  <h3>${esc(n.title)}</h3><p>${esc(n.body).replaceAll('\n','<br>')}</p>
  ${n.ne!==n.title?'<h3>'+esc(n.ne)+'</h3>':''}${n.bodyNe!==n.body?'<p>'+esc(n.bodyNe)+'</p>':''}
  ${n.community?`<p>Community submission · ${esc(n.district)} · ${esc(n.topic)}</p>
  ${n.attachment&&n.canReview?btn('noticeFile','Download attachment','outline',n.id):n.status==='published'&&n.attachment?`<a href="/notice-files/${encodeURIComponent(n.id)}" download>Download attachment</a>`:''}`:`<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">Verify original ↗</a>`}
  ${n.canReview?`<p>${btn('noticeQueue','Review in Notice review queue','outline')}</p>`:''}
- ${n.status==='returned'&&n.own?`<blockquote>Editor feedback · ${esc(n.review_note)}</blockquote>
- <form data-revise-notice="${esc(n.id)}">${input('title','Revised headline',n.title)}${area('body','Revised notice text',n.body)}${submit('Resubmit for review')}</form>`:''}
+ ${n.status==='pending'&&n.own?'<p class="reviewStatus">Your notice is waiting for an independent editor to check it.</p>':''}
+ ${['returned','rejected'].includes(n.status)&&n.own?`<blockquote>Editor feedback · ${esc(n.review_note)}</blockquote>
+ ${n.status==='returned'?`
+ <form data-revise-notice="${esc(n.id)}">${input('title','Revised headline',n.title)}${area('body','Revised notice text',n.body)}${submit('Resubmit for review')}</form>`:''}`:''}
  </article>`).join('')||'<p>No submissions yet.</p>'}`;
 }
 view.addEventListener('change',e=>{

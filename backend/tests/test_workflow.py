@@ -468,7 +468,10 @@ def test_community_notices(setup, reg_code):
     assert "attachment;" in c.get(public).headers["content-disposition"]
     assert send({**fields,"title":"No file attached"}).status_code==201
     key=send({**fields,"title":"Reject me"},{"attachment":("test.pdf",stream.getvalue())}).json()["id"]
-    assert c.post("/newsroom/notices/"+key+"/decision",headers=h["editor"],json={"action":"reject"}).status_code==200
+    assert c.post("/newsroom/notices/"+key+"/decision",headers=h["editor"],json={"action":"reject","note":"Source could not be verified"}).status_code==200
+    from news_api.main import Bulletin
+    with app.state.sessions() as session:
+        assert session.get(Bulletin,key).data["review_note"]=="Source could not be verified"
     assert c.get("/notice-files/"+key).status_code==404
 
 
