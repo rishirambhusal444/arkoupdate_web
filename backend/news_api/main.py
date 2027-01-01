@@ -1514,6 +1514,14 @@ def create_app(database_url=None, media_dir=None):
                          .where(Article.status == "submitted"))
         return [{**article_json(a), "own": a.author_id == u.id, "author": name or "News desk"} for a, name in rows]
 
+    @app.get("/editorial/my-decisions")
+    def my_decisions(u=Depends(editor), s=Depends(db)):
+        rows = s.execute(select(Article, Review).join(Review, Review.article_id == Article.id)
+                         .where(Review.actor_id == u.id, Review.decision.in_(["publish", "return", "reject"]))
+                         .order_by(Review.timestamp.desc(), Review.id.desc()).limit(100))
+        return [{**article_json(a), "decision": r.decision, "review_note": r.reason,
+                 "reviewed_at": r.timestamp} for a, r in rows]
+
     @app.get("/editorial/{article_id}/audio")
     def review_audio(article_id: str, u=Depends(editor), s=Depends(db)):
         a = s.get(Article, article_id)

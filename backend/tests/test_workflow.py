@@ -67,6 +67,32 @@ def test_no_self_approval_and_return(setup):
     assert c.post(f"/contributions/{aid}/submit", headers=h["editor"]).status_code == 200
 
 
+def test_editor_review_lists_and_notice_feedback(setup):
+    c, h, _ = setup
+    aid = draft(c, h["reporter"], "Review queue example").json()["id"]
+    c.post(f"/contributions/{aid}/submit", headers=h["reporter"])
+    assert any(x["id"] == aid for x in c.get("/editorial/queue", headers=h["editor"]).json())
+    assert c.post(f"/editorial/{aid}/decision", headers=h["editor"],
+                  json={"action": "return", "reason": "Add a source link"}).status_code == 200
+    assert any(x["id"] == aid and x["decision"] == "return"
+               for x in c.get("/editorial/my-decisions", headers=h["editor"]).json())
+    data = {"source": "dotm", "url": "https://dotm.gov.np/review-example",
+            "title": "Original notice title", "body": "Original public notice body for review.",
+            "date": "2026-12-17"}
+    bid = c.post("/newsroom/notices", headers=h["reporter"], json=data).json()["id"]
+    queue = c.get("/newsroom/notices/review-queue", headers=h["senior_editor"]).json()
+    assert any(x["id"] == bid for x in queue)
+    path = f"/newsroom/notices/{bid}"
+    assert c.post(path+"/decision", headers=h["senior_editor"],
+                  json={"action": "return", "note": "Please correct the notice title."}).status_code == 200
+    mine = c.get("/newsroom/notices", headers=h["reporter"]).json()["items"]
+    assert next(x for x in mine if x["id"] == bid)["review_note"] == "Please correct the notice title."
+    assert c.put(path+"/resubmit", headers=h["reporter"],
+                 json={"title": "Corrected notice title", "body": data["body"]}).json()["status"] == "pending"
+    assert c.post(path+"/decision", headers=h["senior_editor"], json={"action": "publish"}).status_code == 200
+    assert any(x["id"] == bid for x in c.get("/newsroom/notices/my-decisions", headers=h["senior_editor"]).json())
+
+
 def test_audio_access_and_validation(setup):
     c, h, _ = setup
     aid = draft(c, h["reporter"]).json()["id"]

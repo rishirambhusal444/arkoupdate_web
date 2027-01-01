@@ -1,5 +1,5 @@
 body{background:var(--soft);overflow-wrap:anywhere}header{background:white;border-bottom:1px solid var(--line)}
-.shell{max-width:1080px}.mast,#session,.actions,nav,.user:not([hidden]),.check{display:flex;align-items:center;flex-wrap:wrap;gap:16px}
+.shell{max-width:1500px}.mast,#session,.actions,nav,.user:not([hidden]),.check{display:flex;align-items:center;flex-wrap:wrap;gap:16px}
 .mast{padding:15px 0}.review a,#status{color:var(--red)}#session{font-size:14px;margin-left:auto}
 main{padding-bottom:64px}nav{margin:20px auto;gap:22px}nav button{padding:10px 0}nav .on{color:var(--red);border-bottom:3px solid}nav button:last-child{margin-left:auto}
 [aria-busy] button{pointer-events:none;opacity:.6}
@@ -55,6 +55,18 @@ p{color:var(--muted);margin:8px 0}blockquote{border-left:4px solid var(--red);pa
 .storyComposer .actions{gap:10px}
 .storyComposer [hidden]{display:none}
 .reviewPhoto{max-width:100%;max-height:340px;border-radius:10px}
+.workHeader{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.workCount,.typePill{display:inline-block;padding:7px 12px;border-radius:20px;background:#ffe8ed;color:#b5122f;font-weight:800;font-size:13px}
+.reviewWorkbench{display:grid;grid-template-columns:minmax(270px,35%) minmax(0,1fr);gap:14px;align-items:start;margin-top:20px}
+.reviewList,#reviewDetail,.adminGrid>section,.adminTeam{background:white;border:1px solid var(--line);border-radius:16px;padding:18px;min-width:0}
+.reviewList{position:sticky;top:12px}.reviewList input{margin:12px 0}.reviewList button{display:grid;gap:5px;width:100%;padding:15px;border-top:1px solid var(--line);text-align:left}
+.reviewList button[aria-pressed=true]{background:#fff0f2;border-left:3px solid var(--red)}.reviewList small,.reviewList em{font-size:13px;color:var(--muted);font-style:normal}
+#reviewDetail h2{font:800 1.5rem var(--sans)}#reviewDetail form{max-width:none;margin-top:22px;padding:0;border:0;border-top:1px solid var(--line);border-radius:0}
+#reviewDetail .copy{font-size:16px}.reviewMeta{border-top:1px solid var(--line);padding-top:14px}.decisionCard{max-width:900px}
+.adminRule{padding:12px 16px;border:1px solid #d32543;border-radius:10px;color:#962139;background:#fff3f5}
+.adminStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}.adminStats button{display:grid;gap:8px;text-align:left;border:1px solid var(--line);background:white;border-radius:14px;padding:18px}.adminStats strong{font-size:28px;color:var(--red)}
+.adminGrid{display:grid;grid-template-columns:1.4fr 1fr;gap:14px}.adminTeam{margin-top:14px}.adminTeamRow{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line)}.adminTeamRow strong{flex:1}
+@media(max-width:800px){.reviewWorkbench,.adminGrid{grid-template-columns:1fr}.reviewList{position:static}.adminStats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:820px){.storyComposer{grid-template-columns:minmax(0,1fr);gap:12px}.storyComposer .photoRow{grid-template-columns:64px minmax(0,1fr) 30px}.storyComposer .actions{flex-wrap:wrap}}
 
 .posterSources,.posterBody{display:grid;gap:22px;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);margin:20px 0}

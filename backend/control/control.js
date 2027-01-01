@@ -5,7 +5,7 @@ const view=get('#view'), statusBox=get('#status');
 let identity=null, page='login', records=[], pending=false;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const names={bulk:'Import notices',posters:'Poster editor',terms:'Role agreements',local:'Local',national:'National',international:'International',ne:'Nepali',en:'English',applications:'Role applications',apply:'Apply for a role',reader:'Reader',admin:'Admin',settings:'Sign-up settings',permissions:'Roles & permissions',super_admin:'Super Admin',senior_editor:'Senior editor',editor:'Editor',contributor:'Contributor',reporter:'Reporter',
- login:'Sign in', register:'Apply as a reporter', users:'Manage accounts',newUser:'Reader sign-up',mine:'My stories',write:'New story',queue:'Review queue',inbox:'Notice inbox',notices:'Notice desk'};
+ login:'Sign in', register:'Apply as a reporter', users:'Team access',newUser:'Reader sign-up',mine:'My stories',write:'New story',queue:'News review queue',noticeQueue:'Notice review queue',publishedMine:'Published by me',returnedMine:'Returned by me',overview:'Overview',operations:'Backups & releases',inbox:'Notice inbox',notices:'Notice desk'};
 const btn=(action,name=names[action],cls='',id='')=>`<button type="button" data-action="${action}" data-id="${esc(id)}" class="${cls}">${esc(name)}</button>`;
 const input=(name,label,value='',type='text',extra='required')=>`<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
 const area=(name,label,value='',opts='required')=>`<label>${label}<textarea name="${name}" ${opts}>${esc(value)}</textarea></label>`;
@@ -343,13 +343,85 @@ function review(){
  ).join('')||'<p class="blank">All caught up. New submissions will appear here.</p>');
 }
 
+function reviewWorkbench(kind='news'){
+ const notice=kind==='notice', title=notice?'Notice review queue':'News review queue';
+ return `<div class="workHeader">${heading(title,'Review submissions, verify sources, then publish or return with feedback.')}
+ <span class="workCount">${records.length} awaiting review</span></div>
+ <div class="reviewWorkbench"><aside class="reviewList"><strong>Submitted ${notice?'notices':'news'} (${records.length})</strong>
+ <input id="reviewSearch" type="search" placeholder="Search headline, district or contributor" aria-label="Search review queue">
+ <div id="reviewCards"></div></aside><section id="reviewDetail" aria-live="polite"></section></div>`;
+}
+function setupReviewWorkbench(kind='news'){
+ const notice=kind==='notice',list=get('#reviewCards'),detail=get('#reviewDetail'),search=get('#reviewSearch');
+ let selected=records[0]?.id;
+ const time=v=>v?new Date(v*1000).toLocaleString():'';
+ function draw(){
+  const q=search.value.trim().toLowerCase(),rows=records.filter(r=>
+   [r.title,r.district,r.author,r.office].join(' ').toLowerCase().includes(q));
+  if(!rows.some(r=>r.id===selected))selected=rows[0]?.id;
+  list.innerHTML=rows.map(r=>`<button type="button" data-review-id="${esc(r.id)}" aria-pressed="${r.id===selected}">
+   <b>${esc(r.title)}</b><small>${esc([r.author||r.office,r.district,r.date||r.event_time].filter(Boolean).join(' · '))}</small>
+   <em>${r.own?'Own submission':r.canReview===false?'Senior editor needed':'Awaiting review'}</em></button>`).join('')||'<p>No matching submissions.</p>';
+  const r=records.find(x=>x.id===selected);
+  if(!r){detail.innerHTML='<p class="blank">All caught up. New submissions will appear here.</p>';return}
+  detail.innerHTML=`<div class="reviewDetailHead"><span class="typePill">${notice?'Notice':'News'}</span><h2>${esc(r.title)}</h2>
+   <p>${esc([r.author||r.office,r.district,r.date||r.event_time].filter(Boolean).join(' · '))}</p></div>
+   ${notice?`<p>${esc(r.body||'')}</p>${r.url?`<p><a target="_blank" rel="noopener noreferrer" href="${esc(r.url)}">Verify official source ↗</a></p>`:''}
+   ${r.attachment?btn('noticeFile','Download attachment','outline',r.id):''}`:
+   `<strong>${esc(r.summary)}</strong>${reviewBody(r)}<p>Source · ${esc(r.source)}</p>
+   ${(r.references||[]).filter(x=>x.url?.startsWith('https://')).map(x=>`<p><a target="_blank" rel="noopener noreferrer" href="${esc(x.url)}">${esc(x.title||x.url)} ↗</a></p>`).join('')}`}
+   <p class="reviewMeta">${notice?'Official notice or contributor submission':'Check the story, location, photo credits and sources'} before publishing.</p>
+   ${r.own||r.canReview===false?'<p>An independent eligible editor must review this item.</p>':
+   `<form data-${notice?'bulletin':'review'}="${esc(r.id)}">
+   ${area(notice?'note':'reason','Feedback to contributor'+(notice?' (required when returning)':' (required for every decision)'),'',(notice?'':'required minlength="5" ')+'rows="3" maxlength="2000" placeholder="Explain corrections before returning"')}
+   ${notice?'':group(select('importance','Importance · 5 highest',[1,2,3,4,5],1),select('breaking_hours','Breaking hours · 0 off',[0,1,2,3,6,12,24],0))}
+   ${actions((notice||r.scope==='local'||identity.role==='senior_editor')?submit('Publish',notice?'publish':r.scope==='local'?'local':'national'):'',submit('Return for changes','return','outline'))}</form>`}`;
+ }
+ search.oninput=draw;list.onclick=e=>{const b=e.target.closest('[data-review-id]');if(b){selected=b.dataset.reviewId;draw()}};draw();
+}
+function decisionList(mode){
+ const published=mode==='publishedMine';
+ const news=records.news.filter(x=>x.decision===(published?'publish':'return'));
+ const notices=records.notices.filter(x=>x.status===(published?'published':'returned'));
+ return heading(published?'Published by me':'Returned by me',published?'Items you approved for publication.':'Items you returned with feedback for revision.')+
+ [...news.map(x=>({type:'News',...x})),...notices.map(x=>({type:'Notice',...x}))]
+ .map(x=>`<article class="decisionCard"><small>${esc(x.type)} · ${esc(x.district||x.office||'')} · ${esc(x.status)}</small><h2>${esc(x.title)}</h2>
+ ${x.review_note?`<blockquote>${esc(x.review_note)}</blockquote>`:''}</article>`).join('')||'<p class="blank">No items here yet.</p>';
+}
+function adminOverview(){
+ const {applications,users}=records;
+ return heading('Admin overview','People, permissions and system management.')+
+ `<p class="adminRule">Admins manage people and settings. Editors handle news and notices.</p>
+ <div class="adminStats">${[['Active users',users.filter(x=>x.active).length,'users'],
+ ['Pending role applications',applications.length,identity.role==='super_admin'?'applications':'permissions'],['Roles & permissions',Object.keys(rights).length,'permissions'],
+ ['Account settings','View',identity.role==='super_admin'?'settings':'users']].map(([label,count,link])=>
+ `<button type="button" data-action="${link}"><span>${esc(label)}</span><strong>${count}</strong></button>`).join('')}</div>
+ <div class="adminGrid"><section><h2>Access requests</h2><p>${applications.length} pending role applications</p>
+ ${applications.slice(0,5).map(a=>`<div class="adminTeamRow"><strong>${esc(a.display_name||a.username||a.email)}</strong><span>${esc(names[a.role])}</span>${btn('applications','Review application','outline')}</div>`).join('')}
+ ${identity.role==='super_admin'?actions(btn('applications','Review all applications','primary')):'<p>Super Admin reviews role applications.</p>'}</section>
+ <section><h2>System management</h2><p>Check backup readiness and source releases.</p>
+ ${actions(btn('operations','Backups & releases','outline'),identity.role==='super_admin'?btn('settings','Sign-up settings','outline'):'')}</section></div>
+ <section class="adminTeam"><h2>Team access</h2><p>Manage roles and account status.</p>${actions(btn('users','Manage team','outline'))}
+ ${users.slice(0,5).map(u=>`<div class="adminTeamRow"><strong>${esc(u.display_name||u.username)}</strong><span>${esc(names[u.role])}</span><span>${u.active?'Active':'Suspended'}</span></div>`).join('')}</section>`;
+}
+function operations(){
+ return heading('Backups & releases','Track code releases separately from private newsroom data.')+
+ `<div class="adminGrid"><section><h2>Database backups</h2><p>Backup storage and automated restore checks are not connected to this Control Room yet.</p>
+ <p>Use independent storage for database exports and uploaded files. Never put private account or citizenship data in a public repository.</p></section>
+ <section><h2>Source and product releases</h2>
+ <p><a href="https://github.com/rishirambhusal444/arkoupdate_web" target="_blank" rel="noopener noreferrer">Web source repository ↗</a></p>
+ <p><a href="https://github.com/rishirambhusal444/arko_update_app" target="_blank" rel="noopener noreferrer">Android source repository ↗</a></p>
+ <p><a href="https://github.com/arkotech-solution/arkoupdate/releases" target="_blank" rel="noopener noreferrer">Published APK releases ↗</a></p>
+ <small>These links show repository history. They are not database backups.</small></section></div>`;
+}
+
 async function openPage(next,id){
  clearInterval(checkTimer);
  if(next==='login'||next==='register'){location.replace('/#login');return}
  page=next;
- const role=identity?.role, tabs=isManager(role)?['users',...(role==='super_admin'?['applications','newUser','settings']:[]),'terms','permissions']:['mine','write','inbox','notices'];
- if(['editor','senior_editor'].includes(role))tabs.unshift('queue');
- if(isManager(role)||['editor','senior_editor'].includes(role))tabs.push('posters');
+ const role=identity?.role, tabs=isManager(role)?['overview','users',...(role==='super_admin'?['applications','newUser','settings','terms']:[]),'permissions','operations']:['mine','write','inbox','notices'];
+ if(['editor','senior_editor'].includes(role))tabs.unshift('queue','noticeQueue','publishedMine','returnedMine');
+ if(['editor','senior_editor'].includes(role))tabs.push('posters');
  if(['editor','senior_editor','super_admin'].includes(role))tabs.push('bulk');
  get('#nav').innerHTML=identity?tabs.map(k=>btn(k,names[k],page===k?'on':'')).join('')+btn('refresh','Refresh'):'';
  get('#session').innerHTML=identity?`<details class="accountMenu"><summary>Profile</summary>
@@ -386,6 +458,25 @@ async function openPage(next,id){
   return;
  }
  if(next==='posters')return openPosterEditor(id);
+ if(next==='overview'){
+  view.innerHTML='<p>Loading…</p>';
+  records={users:await api('/admin/users'),applications:role==='super_admin'?await api('/admin/applications'):[]};
+  view.innerHTML=adminOverview();return;
+ }
+ if(next==='operations'){view.innerHTML=operations();return}
+ if(next==='noticeQueue'){
+  view.innerHTML='<p>Loading…</p>';records=await api('/newsroom/notices/review-queue');
+  view.innerHTML=reviewWorkbench('notice');setupReviewWorkbench('notice');return;
+ }
+ if(next==='queue'){
+  view.innerHTML='<p>Loading…</p>';records=await api('/editorial/queue');
+  view.innerHTML=reviewWorkbench('news');setupReviewWorkbench('news');return;
+ }
+ if(next==='publishedMine'||next==='returnedMine'){
+  view.innerHTML='<p>Loading…</p>';
+  records={news:await api('/editorial/my-decisions'),notices:await api('/newsroom/notices/my-decisions')};
+  view.innerHTML=decisionList(next);return;
+ }
  if(next==='inbox'){
   view.innerHTML=inboxLayout();
   await refreshInbox();
@@ -493,8 +584,11 @@ view.addEventListener('submit',e=>{
    await api('/newsroom/notices','POST',d);
    await openPage('notices');message('Submitted for independent review.');
   }else if(form.dataset.bulletin){
-   await api('/newsroom/notices/'+form.dataset.bulletin+'/decision','POST',{action});
-   await openPage('notices');message('Decision saved.');
+   await api('/newsroom/notices/'+form.dataset.bulletin+'/decision','POST',{action,note:d.note||''});
+   await openPage(page==='noticeQueue'?'noticeQueue':'notices');message('Decision saved.');
+  }else if(form.dataset.reviseNotice){
+   await api('/newsroom/notices/'+form.dataset.reviseNotice+'/resubmit','PUT',{title:d.title,body:d.body});
+   await openPage('notices');message('Notice revised and sent for review.');
   }else if(form.dataset.application){
    if(!['approved','rejected'].includes(action))return;
    if(action==='approved'&&!d.checked)throw Error('Verify the applicant before approval.');
@@ -518,6 +612,7 @@ view.addEventListener('submit',e=>{
    await api('/contributions'+(id?'/'+id:''),id?'PUT':'POST',{...rest,place,images:collectPhotos(form),references:links(d.references)});
    await openPage('mine');message('Draft saved. Send it for review when ready.');
   }else if(form.dataset.review&&action){
+   if(action==='return'&&d.reason.trim().length<5)throw Error('Explain the requested changes to the reporter.');
    const publish=['local','national','international'].includes(action);
    await api('/editorial/'+form.dataset.review+'/decision','POST',{reason:d.reason,action:publish?'publish':action,
     scope:publish?action:'local',importance:+d.importance,breaking_hours:publish?+d.breaking_hours:0});
@@ -534,7 +629,7 @@ async function startControl(){
    if(!result.ok)throw Error();
    identity=await result.json();
   }catch{await openPage('login');message('Sign-in expired. Please sign in again.',true);return}
-  await run(()=>openPage(isManager(identity.role)?'users':identity.role.includes('editor')?'queue':'mine'));
+  await run(()=>openPage(isManager(identity.role)?'overview':identity.role.includes('editor')?'queue':'mine'));
  }else await openPage('login');
 }
 startControl();
@@ -566,7 +661,9 @@ function noticeDesk({sources,items}){
  ${n.ne!==n.title?'<h3>'+esc(n.ne)+'</h3>':''}${n.bodyNe!==n.body?'<p>'+esc(n.bodyNe)+'</p>':''}
  ${n.community?`<p>Community submission · ${esc(n.district)} · ${esc(n.topic)}</p>
  ${n.attachment&&n.canReview?btn('noticeFile','Download attachment','outline',n.id):n.status==='published'&&n.attachment?`<a href="/notice-files/${encodeURIComponent(n.id)}" download>Download attachment</a>`:''}`:`<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">Verify original ↗</a>`}
- ${n.canReview?`<form data-bulletin="${esc(n.id)}">${actions(submit('Reject','reject','outline'),submit('Publish','publish'))}</form>`:''}
+ ${n.canReview?`<p>${btn('noticeQueue','Review in Notice review queue','outline')}</p>`:''}
+ ${n.status==='returned'&&n.own?`<blockquote>Editor feedback · ${esc(n.review_note)}</blockquote>
+ <form data-revise-notice="${esc(n.id)}">${input('title','Revised headline',n.title)}${area('body','Revised notice text',n.body)}${submit('Resubmit for review')}</form>`:''}
  </article>`).join('')||'<p>No submissions yet.</p>'}`;
 }
 view.addEventListener('change',e=>{

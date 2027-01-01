@@ -41,7 +41,13 @@ class Draft(BaseModel):
 
 
 class Decision(BaseModel):
-    action: Literal["publish", "reject"]
+    action: Literal["publish", "return", "reject"]
+    note: str = Field("", max_length=2000)
+
+
+class Revision(BaseModel):
+    title: str = Field(min_length=3, max_length=240)
+    body: str = Field(min_length=10, max_length=20000)
 
 
 def parse_document(encoded):
@@ -144,10 +150,28 @@ def mount_notices(app, db, contributor, editor, Bulletin, portal, NoticeState, r
         if u.role not in ("editor", "senior_editor"):
             query = query.where(Bulletin.author == u.id)
         items = [dict(b.data, id=b.id, status=b.status,
+                      reviewer=b.reviewer, author=b.author, own=b.author == u.id,
                       canReview=b.author != u.id and b.status == "pending" and
                       (u.role == "senior_editor" or (u.role == "editor" and b.data["level"] != "Federal")))
                  for b in s.scalars(query)]
         return {"sources": list(sources.values()), "items": sorted(items, key=lambda n: n["status"] != "pending")}
+
+    @app.get(path + "/review-queue")
+    def review_queue(u=Depends(editor), s=Depends(db)):
+        items = []
+        for b in s.scalars(select(Bulletin).where(Bulletin.status == "pending")):
+            item = dict(b.data, id=b.id, status=b.status, author=b.author,
+                        own=b.author == u.id,
+                        canReview=b.author != u.id and
+                        (u.role == "senior_editor" or b.data["level"] != "Federal"))
+            items.append(item)
+        return items
+
+    @app.get(path + "/my-decisions")
+    def my_decisions(u=Depends(editor), s=Depends(db)):
+        return [dict(b.data, id=b.id, status=b.status, reviewer=b.reviewer)
+                for b in s.scalars(select(Bulletin).where(Bulletin.reviewer == u.id,
+                                  Bulletin.status.in_(["published", "returned", "rejected"])).limit(100))]
 
     @app.post(path + "/extract")
     def extract(inp: Import, u=Depends(contributor)):
@@ -188,6 +212,20 @@ def mount_notices(app, db, contributor, editor, Bulletin, portal, NoticeState, r
             raise HTTPException(409, "This notice is already submitted.")
         return {"id": b.id}
 
+    @app.put(path + "/{bid}/resubmit")
+    def resubmit(bid: str, d: Revision, u=Depends(contributor), s=Depends(db)):
+        b = s.get(Bulletin, bid)
+        if not b or b.author != u.id:
+            raise HTTPException(404, "Notice unavailable")
+        if b.status != "returned":
+            raise HTTPException(409, "Only a returned notice can be revised")
+        b.data = {**b.data, "title": d.title.strip(), "body": d.body.strip(),
+                  "ne": d.title.strip(), "bodyNe": d.body.strip(), "review_note": ""}
+        b.status = "pending"
+        b.reviewer = None
+        s.commit()
+        return {"id": b.id, "status": b.status}
+
     @app.post(path + "/{bid}/decision")
     def decide(bid: str, d: Decision, u=Depends(editor), s=Depends(db)):
         b = s.get(Bulletin, bid)
@@ -197,7 +235,11 @@ def mount_notices(app, db, contributor, editor, Bulletin, portal, NoticeState, r
             raise HTTPException(409,"Imported notice expired")
         if u.id == b.author or (b.data["level"] == "Federal" and u.role != "senior_editor"):
             raise HTTPException(403, "An independent editor is required. Federal notices require a senior editor.")
-        values = {"status": "published" if d.action == "publish" else "rejected", "reviewer": u.id}
+        if d.action == "return" and len(d.note.strip()) < 5:
+            raise HTTPException(422, "Explain the changes or rejection to the contributor")
+        values = {"status": {"publish": "published", "return": "returned", "reject": "rejected"}[d.action], "reviewer": u.id}
+        if d.action in ("return", "reject"):
+            b.data = {**b.data, "review_note": d.note.strip()}
         if d.action == "reject":
             values["source_key"] = None
         result = s.execute(update(Bulletin).where(Bulletin.id == bid, Bulletin.status == "pending").values(**values))
