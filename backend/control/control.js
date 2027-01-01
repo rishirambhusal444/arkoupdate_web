@@ -37,12 +37,12 @@ async function api(path,method='GET',data){
 const isManager=role=>['super_admin','admin'].includes(role);
 const rights={
  reader:'Read news and notices. Save stories and choose interests on this device.',
- contributor:'Submit stories and notices for editorial review.',
- reporter:'Report local news and submit notices for editorial review.',
- editor:'Review submissions and approve local stories. Cannot approve own stories.',
- senior_editor:'Review submissions and publish local, national or international news.',
- admin:'View the staff directory and suspend or reactivate editorial staff.',
- super_admin:'Manage admins, assign access to readers and staff, and control sign-up settings.'
+ contributor:'Create stories and notices, then submit them for independent editorial review.',
+ reporter:'Create local news and notices, then submit them for independent editorial review.',
+ editor:'Review news and notices. Publish local stories and non-federal notices. Return or decline submissions with feedback. Cannot review own work.',
+ senior_editor:'Review news and notices. Publish local, national and international stories and federal notices. Return or decline submissions with feedback. Cannot review own work.',
+ admin:'View staff accounts and suspend or reactivate editorial staff. News and notice decisions belong to editors.',
+ super_admin:'Review role applications, manage accounts and agreements, and control sign-up settings. News and notice decisions belong to editors.'
 };
 function permissions(){
  return heading('Roles & permissions','One login opens the tools assigned to each account.')+`<div class="rights">${Object.entries(rights).map(([role,description])=>`<article><h2>${names[role]}</h2><p>${description}</p></article>`).join('')}</div>`;
