@@ -66,9 +66,31 @@ function renderPoster(canvas,photo,data,wide){
  ctx.fillText(meta,metaX,metaY);
  let y=top+font*.92,tooLong=false;
  face(font,850);
+ let headlineOffset=0;
+ const styles=Array.isArray(data.styles)?data.styles:[];
  headline.forEach((line,i)=>{
   if(ctx.measureText(line).width>limit)tooLong=true;
-  ctx.fillStyle=i===headline.length-1?'#ffcb61':'#fff';ctx.fillText(line,left,y);y+=font*1.26;
+  const found=data.headline.indexOf(line,headlineOffset),start=found<0?headlineOffset:found;
+  headlineOffset=start+line.length;
+  const cuts=[0,line.length];
+  for(const style of styles){
+   if(style.start>start&&style.start<start+line.length)cuts.push(style.start-start);
+   if(style.end>start&&style.end<start+line.length)cuts.push(style.end-start);
+  }
+  cuts.sort((a,b)=>a-b);
+  let x=left;
+  for(let j=0;j<cuts.length-1;j++){
+   const from=cuts[j],to=cuts[j+1];if(to===from)continue;
+   const part=line.slice(from,to),style=styles.find(s=>s.start<=start+from&&s.end>=start+to);
+   const width=ctx.measureText(part).width;
+   if(style?.highlight){ctx.fillStyle=style.highlight;ctx.fillRect(x-3,y-font*.83,width+6,font*1.07)}
+   ctx.fillStyle=style?.color|| (i===headline.length-1?'#ffcb61':'#fff');
+   ctx.fillText(part,x,y);
+   if(style?.bold){ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=2.2;ctx.strokeText(part,x,y)}
+   x+=width;
+  }
+  if(x-left>limit)tooLong=true;
+  y+=font*1.26;
  });
  face(sub);ctx.fillStyle='#e1eaf8';y=top+headline.length*font*1.26+(wide?14:25)+sub;
  for(const line of summary){

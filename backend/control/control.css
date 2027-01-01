@@ -72,6 +72,18 @@ p{color:var(--muted);margin:8px 0}blockquote{border-left:4px solid var(--red);pa
 .posterFields details[open]> *+*{margin-top:12px}
 .posterFields .actions{margin-top:2px}
 .posterFields button:disabled{opacity:.45;cursor:not-allowed}
+.posterHeadline{display:grid;gap:8px;min-width:0}
+.posterHeadline>label{font-weight:750}
+.posterHeadline textarea{width:100%;box-sizing:border-box}
+.posterTextTools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
+.posterTextTools button{padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:white}
+.posterTextTools button[aria-pressed=true]{border-color:#ba1636;background:#ffe6eb}
+.posterTextTools label{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:700}
+.posterTextTools input[type=color]{width:34px;height:32px;padding:2px;cursor:pointer}
+.posterSwatches{display:inline-flex;gap:4px;align-items:center}
+.posterSwatches button{width:28px;height:28px;padding:3px;background:var(--swatch);border:1px solid #9daabb;box-shadow:inset 0 0 0 3px #fff;border-radius:7px}
+.posterSelection{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:13px;color:var(--muted)}
+.posterSelection button{padding:4px;color:var(--red);font-size:13px}
 #posterSaved{text-align:left;color:var(--red);font-weight:700;font-size:14px}
 #posterEditor.landscape .posterBody{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
 @media(max-width:800px){

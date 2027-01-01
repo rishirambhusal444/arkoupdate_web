@@ -478,7 +478,12 @@ def test_private_posters(setup):
     assert save().status_code == 200
     fields["headline"] = "Updated"
     assert save().status_code == 200
-    assert c.get(path, headers=user).json()["settings"] == fields
+    assert c.get(path, headers=user).json()["settings"] == {**fields, "styles": []}
+    fields["styles"] = [{"start": 0, "end": 3, "color": "#ffcb61", "highlight": None, "bold": True}]
+    assert save().status_code == 200
+    assert c.get(path, headers=user).json()["settings"]["styles"] == fields["styles"]
+    fields["styles"][0]["end"] = 300
+    assert save().status_code == 422
     assert c.get(path, headers=other).json()["settings"] is None
     assert c.get(path + "/png", headers=other).status_code == 404
     png = c.get(path + "/png", headers=user)

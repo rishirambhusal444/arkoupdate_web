@@ -324,6 +324,15 @@ class SavedPoster(Base):
     image: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
 
 
+class PosterTextStyle(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    start: int = Field(ge=0, le=200)
+    end: int = Field(ge=1, le=200)
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    highlight: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    bold: bool = False
+
+
 class PosterSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
     headline: str = Field(min_length=1, max_length=200)
@@ -338,6 +347,7 @@ class PosterSettings(BaseModel):
     x: int = Field(ge=0, le=100)
     y: int = Field(ge=0, le=100)
     watermark: int = Field(default=0, ge=0, le=100)  # Accepted for legacy posters only.
+    styles: list[PosterTextStyle] = Field(default_factory=list, max_length=80)
 
 
 class StoryOpens(Base):
@@ -1626,6 +1636,8 @@ def create_app(database_url=None, media_dir=None):
         try:
             data = PosterSettings.model_validate_json(settings)
             if not data.headline.strip():
+                raise ValueError()
+            if any(style.start >= style.end or style.end > len(data.headline) for style in data.styles):
                 raise ValueError()
             with Image.open(BytesIO(raw), formats=["PNG"]) as pic:
                 if pic.size != expected or pic.is_animated:
