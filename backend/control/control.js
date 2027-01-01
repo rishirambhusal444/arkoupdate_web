@@ -425,7 +425,7 @@ async function openPage(next,id){
  page=next;
  const role=identity?.role, tabs=isManager(role)?['overview',...(role==='super_admin'?['applications']:[]),'users',...(role==='super_admin'?['terms','settings','newUser']:[]),'permissions','operations']:['mine','write'];
  if(['editor','senior_editor'].includes(role))tabs.push('queue','noticeQueue','publishedMine','returnedMine');
- tabs.push('inbox','notices');
+ if(!isManager(role))tabs.push('inbox','notices');
  if(['editor','senior_editor'].includes(role))tabs.push('posters','bulk');
  const menu=get('#roomMenu');if(menu){menu.setAttribute('aria-expanded','false');get('.controlSidebar').classList.remove('open')}
  get('#nav').innerHTML=identity?tabs.map(k=>btn(k,names[k],page===k?'on':'')).join('')+btn('refresh','Refresh'):'';

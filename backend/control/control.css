@@ -164,7 +164,7 @@ header .mast{min-height:76px;padding-block:14px}
 .controlSidebar{padding:16px 4px 24px 0}
 .controlEyebrow{display:block;padding:0 16px 18px;color:#526884;font-size:13px;font-weight:750;text-transform:uppercase;letter-spacing:.05em}
 .controlSidebar nav{display:grid;gap:3px;margin:0}
-.controlSidebar nav button,.controlSidebar nav button:last-child{width:100%;margin:0;padding:12px 15px;text-align:left;border-radius:10px;font-size:15px;font-weight:650;line-height:1.35}
+.controlSidebar nav button,.controlSidebar nav button:last-child{width:100%;margin:0;padding:12px 15px;text-align:left;justify-content:flex-start;border-radius:10px;font-size:15px;font-weight:650;line-height:1.35}
 .controlSidebar nav button.on{background:white;border:0;color:#d8193c}
 .controlSidebar nav button:hover{background:#fff}
 .controlSidebar nav button[data-action=refresh]{margin-top:16px;color:#526884;border-top:1px solid #d8e1ee;border-radius:0}
