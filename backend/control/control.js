@@ -348,8 +348,8 @@ function review(){
 
 function reviewWorkbench(kind='news'){
  const notice=kind==='notice', title=notice?'Notice review queue':'News review queue';
- return `<div class="workHeader">${heading(title,'Review submissions, verify sources, then publish or return with feedback.')}
- <span class="workCount">${records.length} awaiting review</span></div>
+ return `<div class="workHeader">${heading(title,'Review submissions, verify sources, then publish or return with feedback.')}</div>
+ <div class="roomPills" aria-label="Editorial decisions">${btn(notice?'noticeQueue':'queue',`Pending ${records.length}`,'on')}${btn('returnedMine','Returned / declined by me')}${btn('publishedMine','Published by me')}</div>
  <div class="reviewWorkbench"><aside class="reviewList"><strong>Submitted ${notice?'notices':'news'} (${records.length})</strong>
  <input id="reviewSearch" type="search" placeholder="Search headline, district or contributor" aria-label="Search review queue">
  <div id="reviewCards"></div></aside><section id="reviewDetail" aria-live="polite"></section></div>`;
@@ -387,6 +387,7 @@ function decisionList(mode){
  const news=records.news.filter(x=>published?x.decision==='publish':['return','reject'].includes(x.decision));
  const notices=records.notices.filter(x=>published?x.status==='published':['returned','rejected'].includes(x.status));
  return heading(published?'Published by me':'Returned / declined by me',published?'Items you approved for publication.':'Items you returned for revision or declined with feedback.')+
+ `<div class="roomPills" aria-label="Editorial decisions">${btn('queue','Pending news')}${btn('noticeQueue','Pending notices')}${btn('returnedMine','Returned / declined',published?'':'on')}${btn('publishedMine','Published',published?'on':'')}</div>`+
  [...news.map(x=>({type:'News',...x})),...notices.map(x=>({type:'Notice',...x}))]
  .map(x=>`<article class="decisionCard"><small>${esc(x.type)} · ${esc(x.district||x.office||'')} · ${esc(x.status)}</small><h2>${esc(x.title)}</h2>
  ${x.review_note?`<blockquote>${esc(x.review_note)}</blockquote>`:''}</article>`).join('')||'<p class="blank">No items here yet.</p>';
@@ -422,10 +423,11 @@ async function openPage(next,id){
  clearInterval(checkTimer);
  if(next==='login'||next==='register'){location.replace('/#login');return}
  page=next;
- const role=identity?.role, tabs=isManager(role)?['overview','users',...(role==='super_admin'?['applications','newUser','settings','terms']:[]),'permissions','operations']:['mine','write','inbox','notices'];
- if(['editor','senior_editor'].includes(role))tabs.unshift('queue','noticeQueue','publishedMine','returnedMine');
- if(['editor','senior_editor'].includes(role))tabs.push('posters');
- if(['editor','senior_editor'].includes(role))tabs.push('bulk');
+ const role=identity?.role, tabs=isManager(role)?['overview',...(role==='super_admin'?['applications']:[]),'users',...(role==='super_admin'?['terms','settings','newUser']:[]),'permissions','operations']:['mine','write'];
+ if(['editor','senior_editor'].includes(role))tabs.push('queue','noticeQueue','publishedMine','returnedMine');
+ tabs.push('inbox','notices');
+ if(['editor','senior_editor'].includes(role))tabs.push('posters','bulk');
+ const menu=get('#roomMenu');if(menu){menu.setAttribute('aria-expanded','false');get('.controlSidebar').classList.remove('open')}
  get('#nav').innerHTML=identity?tabs.map(k=>btn(k,names[k],page===k?'on':'')).join('')+btn('refresh','Refresh'):'';
  get('#session').innerHTML=identity?`<details class="accountMenu"><summary>Profile</summary>
  <div><strong>${names[role]}</strong><span>${esc(identity.username)}</span><small>${esc(identity.email)}</small>
@@ -637,6 +639,11 @@ async function startControl(){
  }else await openPage('login');
 }
 startControl();
+
+get('#roomMenu')?.addEventListener('click',()=>{
+ const side=get('.controlSidebar'),open=side.classList.toggle('open');
+ get('#roomMenu').setAttribute('aria-expanded',String(open));
+});
 
 function noticeDesk({sources,items}){
  const source=sources[0];

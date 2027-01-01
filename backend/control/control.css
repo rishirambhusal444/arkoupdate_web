@@ -156,3 +156,67 @@ p{color:var(--muted);margin:8px 0}blockquote{border-left:4px solid var(--red);pa
 .appDoc{gap:8px}
 .privateReview dl{gap:8px 14px}
 }
+
+/* Control Room layout follows the saved editorial and admin page mockups. */
+body{background:#f1f4f9;color:#102039}
+header .mast{min-height:76px;padding-block:14px}
+.controlLayout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:22px;align-items:start;padding-top:26px}
+.controlSidebar{padding:16px 4px 24px 0}
+.controlEyebrow{display:block;padding:0 16px 18px;color:#526884;font-size:13px;font-weight:750;text-transform:uppercase;letter-spacing:.05em}
+.controlSidebar nav{display:grid;gap:3px;margin:0}
+.controlSidebar nav button,.controlSidebar nav button:last-child{width:100%;margin:0;padding:12px 15px;text-align:left;border-radius:10px;font-size:15px;font-weight:650;line-height:1.35}
+.controlSidebar nav button.on{background:white;border:0;color:#d8193c}
+.controlSidebar nav button:hover{background:#fff}
+.controlSidebar nav button[data-action=refresh]{margin-top:16px;color:#526884;border-top:1px solid #d8e1ee;border-radius:0}
+.controlMain{min-width:0;background:white;border-radius:20px;min-height:calc(100vh - 138px);padding:clamp(20px,3vw,36px)}
+.controlMain #view>h1,.controlMain #view>.workHeader h1,.controlMain #view>.reviewTitle h1{font:800 clamp(1.55rem,2.5vw,2rem) var(--sans);color:#102039}
+.controlMain #view>h1+p,.controlMain #view>.workHeader p{margin-top:2px}
+.controlMain #view>form,.controlMain #view>article{max-width:none}
+.controlMain #status:not(:empty){margin:0 0 16px}
+.mobileRoomBar{display:none}
+.roomPills{display:flex;gap:7px;flex-wrap:wrap;margin:16px 0 10px}
+.roomPills button{padding:9px 13px;border-radius:22px;background:#f1f4f9;color:#102039;font-size:14px;font-weight:650}
+.roomPills button.on{background:#ffeaee;color:#d8193c}
+.reviewWorkbench{grid-template-columns:minmax(235px,31%) minmax(0,1fr);gap:18px;margin-top:16px}
+.reviewList,#reviewDetail{border-radius:14px}
+.reviewList{position:static;padding:12px}
+.reviewList>strong{display:block;padding:7px 5px}
+.reviewList button{border-radius:10px}
+.reviewList button[aria-pressed=true]{background:#f1f4f9;border-left:0}
+#reviewDetail{padding:clamp(18px,2vw,28px)}
+#reviewDetail .reviewDetailHead h2{font:800 clamp(1.25rem,2vw,1.6rem) var(--sans)}
+#reviewDetail .reviewMeta{background:#f1f4f9;border:0;border-radius:10px;padding:14px;margin:18px 0}
+#reviewDetail form{display:grid;gap:13px}
+#reviewDetail form label{margin:0}
+#reviewDetail form textarea{background:#f1f4f9}
+#reviewDetail form .actions{display:grid;gap:8px;margin:5px 0 0}
+#reviewDetail form .actions button{width:100%;border-radius:24px;font-weight:750}
+#reviewDetail form .actions button.primary{order:-2;background:#df173b}
+#reviewDetail form .actions button[value=return]{order:-1}
+.adminStats button{background:#f1f4f9}
+.adminGrid>section,.adminTeam{padding:clamp(18px,2vw,26px)}
+.roleReview{grid-template-columns:minmax(235px,31%) minmax(0,1fr)}
+#appDetail{border-radius:14px}
+.controlMain .reviewTitle{margin:0 0 18px}
+.controlMain .reviewTitle h1{font:800 clamp(1.55rem,2.5vw,2rem) var(--sans)}
+@media(max-width:900px){
+ .controlLayout{grid-template-columns:1fr;gap:0;padding-top:0}
+ .controlSidebar{display:none;padding:0 0 14px}
+ .controlSidebar.open{display:block}
+ .controlSidebar nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+ .controlEyebrow{display:none}
+ .controlMain{min-height:calc(100vh - 125px);padding:18px;border-radius:18px}
+ .mobileRoomBar{display:flex;align-items:center;gap:10px;margin-bottom:15px;color:#526884;font-weight:750;text-transform:uppercase;font-size:12px;letter-spacing:.04em}
+ .mobileRoomBar button{font-size:19px;line-height:1;padding:5px;color:#526884}
+ .reviewWorkbench,.roleReview,.adminGrid{grid-template-columns:1fr}
+ .reviewList{position:static}
+ .reviewList #reviewCards{max-height:230px;overflow:auto}
+}
+@media(max-width:560px){
+ .controlLayout{padding-inline:0}
+ .controlMain{border-radius:0;padding:16px;min-height:calc(100vh - 76px)}
+ .controlSidebar{padding:10px 16px}
+ .controlSidebar nav{grid-template-columns:1fr 1fr}
+ .roomPills button{font-size:13px;padding:8px 11px}
+ #reviewDetail form .pair{grid-template-columns:1fr}
+}
