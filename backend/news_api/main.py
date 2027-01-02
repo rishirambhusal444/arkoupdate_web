@@ -1,6 +1,7 @@
 from collections import deque
 from threading import Lock
 from . import email_codes, google_signin
+from .coverage import Point, locate
 import base64
 from io import BytesIO
 from PIL import Image, ImageOps
@@ -491,14 +492,16 @@ class Draft(BaseModel):
     images: list[StoryImage] = Field(default_factory=list, max_length=8)
     references: list[ReferenceInput] = Field(default_factory=list, max_length=12)
 
-
     @model_validator(mode="after")
     def area(self):
-        if self.scope == "local" and len(self.district) < 2:
-            raise ValueError("Choose a district for a local story")
-        if self.scope != "local":
+        # Ignore client-supplied address fields. A private draft can wait for GPS.
+        self.ward = self.district = ""
+        if self.scope == "local" and self.place and self.place.lat is not None:
+            area = locate(self.place.lat, self.place.lon)
+            self.district = area["district"]
+            self.place = Place(**{k: area[k] for k in ("lat", "lon", "municipality")})
+        else:
             self.place = None
-            self.ward = ""
         return self
 
 
@@ -711,7 +714,7 @@ def create_app(database_url=None, media_dir=None):
         return u
 
     def own_draft(s, article_id, u):
-        a = s.get(Article, article_id)
+        a = s.get(Article, article_id, with_for_update=True)
         if not a or a.author_id != u.id:
             raise HTTPException(404, "Draft not found")
         if a.status not in ("draft", "returned"):
@@ -1431,8 +1434,32 @@ def create_app(database_url=None, media_dir=None):
                 "message": "Published news search. AI-generated answers are not connected yet.",
                 "articles": [article_json(a) for a in results]}
 
+    @app.post("/newsroom/location")
+    def coverage(point: Point, u=Depends(contributor)):
+        return locate(point.lat, point.lon)
+
+    def dispatch(s, a, user, action):
+        if action == "draft":
+            return
+        if action == "publish" and (user.role not in ("editor", "senior_editor") or
+                                    (a.scope != "local" and user.role != "senior_editor")):
+            raise HTTPException(403, "Send this story for editorial review instead.")
+        if a.scope == "local" and (not a.place or a.place.lat is None or a.place.lon is None):
+            # Already queued stories from older versions retain their original coverage.
+            if a.status != "submitted" or not a.district.strip():
+                raise HTTPException(422, "Use the event location before sending local news.")
+        if action == "publish":
+            a.status = "published"
+            a.published_at = int(time.time())
+            reason = "Published directly by the author as " + user.role
+        else:
+            a.status = "submitted"
+            reason = "Submitted for editorial review"
+        s.add(Review(article_id=a.id, actor_id=user.id, decision=action, reason=reason))
+
     @app.post("/contributions", status_code=201)
-    def create(data: Draft, u=Depends(contributor), s=Depends(db)):
+    def create(data: Draft, action: Literal["draft", "submit", "publish"] = "draft",
+               u=Depends(contributor), s=Depends(db)):
         a = Article(**data.model_dump(exclude={"images", "references", "place", "event_time"}),
                     author_id=u.id, id=str(uuid4()), event_time=time.strftime("%Y-%m-%d %H:%M NPT", time.gmtime(time.time()+20700)))
         if data.place:
@@ -1441,6 +1468,7 @@ def create_app(database_url=None, media_dir=None):
         s.flush()
         a.presentation = ArticlePresentation(images=store_photos(s, a, data),
                                              references=[r.model_dump(mode="json") for r in data.references])
+        dispatch(s, a, u, action)
         s.commit()
         return article_json(a)
 
@@ -1453,16 +1481,17 @@ def create_app(database_url=None, media_dir=None):
                 for a in s.scalars(select(Article).where(Article.author_id == u.id))]
 
     @app.put("/contributions/{article_id}")
-    def update(article_id: str, data: Draft, u=Depends(contributor), s=Depends(db)):
+    def update(article_id: str, data: Draft, action: Literal["draft", "submit", "publish"] = "draft",
+               u=Depends(contributor), s=Depends(db)):
         a = own_draft(s, article_id, u)
         for key, value in data.model_dump(exclude={"images", "references", "place", "event_time"}).items():
             setattr(a, key, value)
         if a.presentation is None:
             a.presentation = ArticlePresentation()
-        if "place" in data.model_fields_set or data.scope != "local":
-            a.place = StoryPlace(**data.place.model_dump()) if data.place else None
+        a.place = StoryPlace(**data.place.model_dump()) if data.place else None
         a.presentation.images = store_photos(s, a, data)
         a.presentation.references = [r.model_dump(mode="json") for r in data.references]
+        dispatch(s, a, u, action)
         s.commit()
         return article_json(a)
 
@@ -1502,8 +1531,18 @@ def create_app(database_url=None, media_dir=None):
     @app.post("/contributions/{article_id}/submit")
     def submit(article_id: str, u=Depends(contributor), s=Depends(db)):
         a = own_draft(s, article_id, u)
-        a.status = "submitted"
-        s.add(Review(article_id=a.id, actor_id=u.id, decision="submit", reason="Submitted for editorial review"))
+        dispatch(s, a, u, "submit")
+        s.commit()
+        return article_json(a)
+
+    @app.post("/contributions/{article_id}/publish")
+    def publish_own(article_id: str, u=Depends(editor), s=Depends(db)):
+        a = s.get(Article, article_id, with_for_update=True)
+        if not a or a.author_id != u.id:
+            raise HTTPException(404, "Story unavailable")
+        if a.status not in ("draft", "returned", "submitted"):
+            raise HTTPException(409, "This story has already been decided.")
+        dispatch(s, a, u, "publish")
         s.commit()
         return article_json(a)
 
@@ -1555,7 +1594,7 @@ def create_app(database_url=None, media_dir=None):
             a.scope, a.importance = data.scope, data.importance
             if a.scope != "local":
                 a.place = None
-                a.ward = ""
+                a.district = a.ward = ""
             a.published_at = int(time.time())
             if a.presentation is None:
                 a.presentation = ArticlePresentation()

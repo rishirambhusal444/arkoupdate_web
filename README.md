@@ -34,14 +34,18 @@ The static reader supports guest browsing. Accounts and approvals require the ba
 
 ## Control Room
 
+Contributors and reporters use **New story** or **Notice desk** and **Send for review**. An editor must approve these submissions. Editors can use **Publish now** for their own local news and **Publish notice** for their local or non-federal notices. Only senior editors can publish wider news coverage or federal notices.
+
+For original local reporting choose **Use current location** at the event. Location access requires HTTPS or localhost. The server looks up the area using [offline boundaries](backend/news_api/data/README.md). Local news shows coordinates rounded to three decimals. Local notices show only the area. You can save a private story draft without location. Official notices use the location of the selected issuing office.
+
 Editors open **News review queue** or **Notice review queue**. Select another person's submission, verify the source and scroll to **Review decision**. News decisions require a note of at least five characters. **Approve and publish** makes the item public immediately. Use **Return for changes** or **Decline** to send feedback to the author. Authors can revise returned stories in **My stories**.
 
-Editors can publish local news and review non-federal notices. Senior editors can also publish national and international stories and review federal notices. Nobody reviews their own submissions. Administrators manage accounts separately. Super Admins review role applications and maintain agreements.
+A direct publication is recorded under the author's account. Review decisions are reserved for other people's submissions. Administrators manage accounts separately. Super Admins review role applications and maintain agreements.
 
 ## Notice imports
 Run Open-Arko-Collector.cmd after installing collector/requirements.txt into the backend environment. Select all enabled sources, municipalities or federal offices. Four sources currently support automated extraction. The office directory also includes links without automated extraction.
 
-Export JSON, then open Open-Arko-Import.cmd and sign in. Verified editors and senior editors can preview and submit the combined seven-day export under **Import notices** in the web Control Room. A different editor must review each submission in the **Notice review queue**. Only senior editors can approve federal notices. Keep collector/php/sources.json with the server to validate sources. The published board hides expired imports, while moderation records remain stored.
+Export JSON, then open Open-Arko-Import.cmd and sign in. Verified editors and senior editors can preview the seven-day export under **Import notices**. Confirm to publish eligible items. For ordinary editors, federal notices go to the **Notice review queue** for senior review. Duplicates and expired imports are skipped. Keep collector/php/sources.json with the server to validate sources. The published board hides expired imports, while moderation records remain stored.
 
 ## Data
 

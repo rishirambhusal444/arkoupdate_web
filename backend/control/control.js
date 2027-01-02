@@ -43,8 +43,8 @@ const rights={
  reader:'Read news and notices. Save stories and choose interests on this device.',
  contributor:'Create stories and notices, then submit them for independent editorial review.',
  reporter:'Create local news and notices, then submit them for independent editorial review.',
- editor:'Review news and notices. Publish local stories and non-federal notices. Return or decline submissions with feedback. Cannot review own work.',
- senior_editor:'Review news and notices. Publish local, national and international stories and federal notices. Return or decline submissions with feedback. Cannot review own work.',
+ editor:'Review news and notices. Publish local stories and non-federal notices. Return or decline submissions with feedback. Publish your own stories and notices within this coverage.',
+ senior_editor:'Review news and notices. Publish local, national and international stories and federal notices. Return or decline submissions with feedback. Publish your own stories and notices within this coverage.',
  admin:'View staff accounts and suspend or reactivate editorial staff. News and notice decisions belong to editors.',
  super_admin:'Review role applications and manage accounts and agreements.'
 };
@@ -168,15 +168,68 @@ function users(statusFilter='All'){
    <span>${names[u.role]}</span><b>${status}</b>${canManage(u)?btn('editUser','Manage','outline',u.id):'<small>Protected</small>'}</article>`;
  }).join('')+'<p id="noAccounts" hidden>No accounts match these filters.</p>';
 }
+function eventArea(point,notice=false){
+ const label=point?[point.municipality,point.district,point.province].filter(Boolean):[];
+ return `<div class="eventArea">
+  <strong>Event location</strong>
+  <p>Use your current location at the event. ${notice?'Only the area is published.':'Readers can see the approximate event point.'}</p>
+  <div class="actions"><button type="button" class="outline" data-gps>${point?'Update location':'Use current location'}</button>
+  <button type="button" data-remove-point ${point?'':'hidden'}>Remove</button></div>
+  <p role="status" data-geo>${esc([...new Set(label)].join(' · '))}</p>
+  <small>Area boundaries by <a href="https://localboundries.oknp.org/" target="_blank" rel="noopener noreferrer">Open Knowledge Nepal</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></small>
+ </div>`;
+}
+function setupLocation(form,point){
+ const gps=form.querySelector('[data-gps]'),remove=form.querySelector('[data-remove-point]'),status=form.querySelector('[data-geo]');
+ let version=0;
+ function setPoint(value,text=''){
+  form.point=value?{lat:value.lat,lon:value.lon}:null;
+  gps.disabled=false;
+  remove.hidden=!value;
+  gps.textContent=value?'Update location':'Use current location';
+  status.textContent=value?[...new Set([value.municipality,value.district,value.province].filter(Boolean))].join(' · '):text;
+ }
+ function clear(){version++;setPoint(null)}
+ remove.onclick=clear;
+ setPoint(point);
+ gps.onclick=()=>{
+  clear();
+  const attempt=version;
+  function fail(error){
+   if(form.isConnected&&version===attempt)setPoint(null,error||'Location unavailable. Allow location access and try again.');
+  }
+  if(!navigator.geolocation)return fail('Location requires HTTPS and a device with location services.');
+  gps.disabled=true;status.textContent='Finding your area…';
+  navigator.geolocation.getCurrentPosition(async({coords})=>{
+   if(!form.isConnected||version!==attempt)return;
+   try{
+    const area=await api('/newsroom/location','POST',{lat:+coords.latitude.toFixed(3),lon:+coords.longitude.toFixed(3)});
+    if(form.isConnected&&version===attempt)setPoint(area);
+   }catch(e){fail(e.message)}
+  },()=>fail(),{timeout:20000,maximumAge:0,enableHighAccuracy:true});
+ };
+ return clear;
+}
+const editorialRole=()=>['editor','senior_editor'].includes(identity?.role);
+const mayPostStory=scope=>identity?.role==='senior_editor'||(identity?.role==='editor'&&scope==='local');
+const mayPostNotice=level=>identity?.role==='senior_editor'||(identity?.role==='editor'&&level&&level!=='Federal');
+function savedStoryActions(s){
+ const editable=['draft','returned'].includes(s.status);
+ const direct=mayPostStory(s.scope);
+ const edit=editable?btn('editStory','Edit draft','outline',s.id):'';
+ if(editable&&s.scope==='local'&&s.place?.lat==null)return actions(edit,'<small>Add the event location before sending.</small>');
+ if(!editable&&!(s.status==='submitted'&&direct))return '';
+ return actions(edit,direct?btn('publishStory','Publish now','primary',s.id):btn('submitStory','Send for review','primary',s.id));
+}
 function myStories(){
  return heading('My stories','Only published articles appear in the reader.')+(records.map(s=>
   `<article><div class="overline">${esc([{draft:'Draft',submitted:'Awaiting editor review',returned:'Changes requested',rejected:'Declined',published:'Published'}[s.status]||s.status,s.scope,s.district,s.event_time].filter(Boolean).join(" · "))}</div><h2>${esc(s.title)}</h2>
   <p>${esc(s.summary)}</p>
-  ${s.status==='submitted'?'<p class="reviewStatus">Your story is in the News review queue. An editor will check its facts, sources and presentation before publishing or requesting changes.</p>':''}
+  ${s.status==='submitted'&&!mayPostStory(s.scope)?'<p class="reviewStatus">This story is waiting for an editor.</p>':''}
   ${s.review_note?`<blockquote><strong>Editor feedback</strong><br>${esc(s.review_note)}</blockquote>`:''}
   ${s.status==='returned'?'<p>Update the story using the feedback, then send it for review again.</p>':''}
   ${identity.role.includes('editor')?btn('posters','Edit poster','outline',s.id):''}
-  ${['draft','returned'].includes(s.status)?actions(btn('editStory','Edit draft','outline',s.id),btn('submitStory','Send for review','primary',s.id)):'' }
+  ${savedStoryActions(s)}
   </article>`).join('')||'<p class="blank">Start a new story to create your first draft.</p>');
 }
 const paragraphs=body=>body.split(/\n+/).map(x=>x.trim()).filter(Boolean);
@@ -207,20 +260,15 @@ function write(s={}){
  <button type="button" data-link class="outline">Add photo link</button></div></section>
  <aside><h2>Distribution</h2>
  ${select('scope','Suggested coverage',['local','national','international'],scope)}
- <p>Editors confirm where your story appears.</p>
+ <p data-distribution></p>
  ${group(input('category','Category',s.category,'text','required minlength="2" maxlength="60"'),select('language','Language',['ne','en'],s.language||'ne'))}
  <div class="localFields" ${scope==='local'?'':'hidden'}>
- ${input('district','District',s.district,'text',scope==='local'?'required minlength="2"':'')}
- ${group(input('municipality','Municipality',place.municipality,'text',''),input('ward','Ward',s.ward,'text',''))}
- <h2>Story location</h2>
- <p>Optional. Only share a public event location. Readers can see the approximate location.</p>
- <button type="button" class="outline" data-gps>${place.lat!=null?'Remove location':'Use current location'}</button>
- <p role="status" data-geo>${place.lat!=null?'Event location attached.':''}</p></div>
+ ${eventArea(place.lat!=null?{...place,district:s.district}:null)}</div>
  <h2>Sources</h2>
  ${input('source','Source or attribution',s.source,'text','required minlength="5" maxlength="2000"')}
  ${area('references','Source links (optional)',(s.references||[]).map(x=>x.url+' | '+x.title).join('\n'),'rows="2" placeholder="One HTTPS link per line"')}
- <div class="actions">${submit('Save draft')}${btn('mine','Cancel')}</div>
- <p>Send the saved draft for review from My stories.</p></aside></form>`;
+ <div class="actions">${submit('Save draft','draft','outline')}${btn('mine','Cancel')}</div>
+ <button type="submit" class="primary fullAction" value="submit" data-dispatch>Send for review</button></aside></form>`;
 }
 async function compressedPhoto(file){
  if(file.size>12*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('Use a JPG, PNG or WebP up to 12 MB.');
@@ -249,42 +297,18 @@ async function showPrivatePhotos(){
 }
 function setupComposer(form,story){
  const f=form.elements,photos=form.querySelector('.photos'),file=form.querySelector('[type=file]');
- const gps=form.querySelector('[data-gps]'),status=form.querySelector('[data-geo]');
- form.point=story?.place?.lat!=null?{lat:story.place.lat,lon:story.place.lon}:null;
- function resetPoint(){
-  form.point=null;gps.textContent='Use current location';status.textContent='';
- }
+ const resetPoint=setupLocation(form,story?.place?.lat!=null?{...story.place,district:story.district}:null);
+ const dispatch=form.querySelector('[data-dispatch]');
  f.scope.onchange=()=>{
-  const local=f.scope.value==='local';
+  const local=f.scope.value==='local',direct=mayPostStory(f.scope.value);
   form.querySelector('.localFields').hidden=!local;
-  f.district.required=local;
-  for(const el of [f.district,f.ward,f.municipality])el.disabled=!local;
   if(!local)resetPoint();
+  dispatch.textContent=direct?'Publish now':'Send for review';
+  dispatch.value=direct?'publish':'submit';
+  form.querySelector('[data-distribution]').textContent=(direct?'Publishing makes your story public immediately.':
+   (!local?'A senior editor must approve this story.':'An editor must approve this story.'))+(local?' You can save a draft before adding GPS.':'');
  };
  f.scope.onchange();
- const districts=document.createElement('datalist');
- districts.id='storyDistricts';form.append(districts);f.district.setAttribute('list',districts.id);
- fetch('/areas.json').then(r=>r.json()).then(areas=>{
-  const choices=Object.keys(areas.provinces).sort();
-  for(const district of choices)districts.append(new Option(district,district));
-  f.district.onchange=()=>{
-   const match=choices.find(d=>d.toLowerCase()===f.district.value.trim().toLowerCase());
-   if(match)f.district.value=match;
-  };
- }).catch(()=>{});
- gps.onclick=()=>{
-  if(form.point)return resetPoint();
-  const fail=()=>{status.textContent='Location unavailable. You can still save by district.';gps.disabled=false};
-  if(!navigator.geolocation)return fail();
-  gps.disabled=true;status.textContent='Locating…';
-  navigator.geolocation.getCurrentPosition(({coords})=>{
-   gps.disabled=false;
-   if(!form.isConnected||f.scope.value!=='local')return;
-   form.point={lat:+coords.latitude.toFixed(3),lon:+coords.longitude.toFixed(3)};
-   status.textContent='Approximate location attached. Confirm your district before saving.';
-   gps.textContent='Remove location';
-  },fail,{timeout:12000,maximumAge:30000});
- };
  function add(url){
   if(photos.children.length>=8)throw Error('Up to 8 photos per story.');
   const after=photos.children.length?paragraphs(f.body.value).length:0;
@@ -295,12 +319,12 @@ function setupComposer(form,story){
   const pos=el.value===''?Infinity:Number(el.value);el.innerHTML=positions(f.body.value,pos);
  });
  file.onchange=async()=>{
-  const files=[...file.files];file.disabled=form.querySelector('[type=submit]').disabled=true;
+  const files=[...file.files];dispatch.disabled=file.disabled=form.querySelector('[type=submit]').disabled=true;
   try{
    if(photos.children.length+files.length>8)throw Error('Up to 8 photos per story.');
    for(const item of files)add(await compressedPhoto(item));
   }catch(e){message(e.message,true)}
-  finally{file.value='';file.disabled=form.querySelector('[type=submit]').disabled=false}
+  finally{file.value='';dispatch.disabled=file.disabled=form.querySelector('[type=submit]').disabled=false}
  };
  form.querySelector('[data-link]').onclick=()=>{
   const raw=prompt('HTTPS photo link');
@@ -344,7 +368,9 @@ function publicationScopes(story){
  return options;
 }
 function reviewActions(r,notice){
- if(r.own)return '<p class="reviewStatus">You submitted this item. Another editor must review it.</p>';
+ if(r.own)return (notice?mayPostNotice(r.level):mayPostStory(r.scope))?
+  '<div class="ownPublication"><p>Your submission · Publishing makes it public immediately.</p>'+btn(notice?'publishNotice':'publishStory','Publish now','primary fullAction',r.id)+'</div>':
+  '<p class="reviewStatus">This submission needs a senior editor.</p>';
  if(r.canReview===false)return '<p class="reviewStatus">Only a senior editor can review this notice.</p>';
  const scopes=notice?[]:publicationScopes(r),canPublish=notice||scopes.length>0;
  const coverage=scopes.length>1?select('scope','Publish to',scopes,r.scope):
@@ -364,7 +390,7 @@ function reviewActions(r,notice){
 function setupReviewWorkbench(kind){
  if(!records.length)return;
  const notice=kind==='notice',list=get('#reviewCards'),detail=get('#reviewDetail'),search=get('#reviewSearch');
- const byline=r=>[notice?r.office:r.author,r.district,r.date||r.event_time].filter(Boolean).join(' · ');
+ const byline=r=>[notice?r.office:r.author,notice?r.municipality:'',r.district,r.date||r.event_time].filter(Boolean).join(' · ');
  const state=r=>r.own?'Own submission':r.canReview===false||(!notice&&!publicationScopes(r).length)?'Senior editor needed':'Awaiting review';
  let selected=records.find(r=>state(r)==='Awaiting review')?.id||records[0].id;
  function draw(){
@@ -475,8 +501,8 @@ async function openPage(next,id){
  ${btn('logout','Sign out','outline')}</div></details>`:'';
  startInbox();
  if(next==='bulk' && tabs.includes('bulk')){
-  view.innerHTML=heading('Import notices','Choose a desktop JSON export. An independent editor must approve notices before publication.')+
-   '<article><label>Notice file <input id="bulkFile" type="file" accept=".json,application/json"></label><button id="bulkPreview">Preview notices</button> <button id="bulkSubmit" class="primary" hidden>Send for review</button><p id="bulkSummary" role="status"></p><div id="bulkList"></div></article>';
+  view.innerHTML=heading('Import notices','Preview a collector export. Eligible notices publish to the issuing office’s area. Federal notices need senior approval.')+
+   '<article><label>Notice file <input id="bulkFile" type="file" accept=".json,application/json"></label><button id="bulkPreview">Preview notices</button> <button id="bulkSubmit" class="primary" hidden>Publish eligible notices</button><p id="bulkSummary" role="status"></p><div id="bulkList"></div></article>';
   const file=get('#bulkFile'),preview=get('#bulkPreview'),send=get('#bulkSubmit'),summary=get('#bulkSummary'),list=get('#bulkList');
   let rows;
   file.onchange=()=>{rows=null;send.hidden=true;summary.textContent='';list.replaceChildren()};
@@ -488,10 +514,13 @@ async function openPage(next,id){
      if(!file.files.length||file.files[0].size>8000000)throw Error('Choose a JSON file up to 8 MB.');
      rows=JSON.parse(await file.files[0].text());
     }
-    const data=await api('/newsroom/import-notices/'+(commit?'submit':'preview'),'POST',rows);
-    summary.textContent=data.count+(commit?' sent for review':' ready')+' · '+data.duplicates+' duplicates · '+data.expired+' expired';
+    const data=await api('/newsroom/import-notices/'+(commit?'publish':'preview'),'POST',rows);
+    const totals=commit?data.published+' published · '+data.pending+' sent for review':
+     data.eligible+' ready to publish · '+(data.count-data.eligible)+' need senior review';
+    summary.textContent=totals+' · '+data.duplicates+' duplicates · '+data.expired+' expired';
+    send.textContent=!data.eligible?'Send for senior review':data.eligible===data.count?'Publish all '+data.count+' notices':'Publish '+data.eligible+' and queue the rest';
     send.hidden=commit||!data.count;
-    list.innerHTML=commit?'':data.items.map(n=>'<p><strong>'+esc(n.title)+'</strong><br>'+esc(n.office)+' · '+esc(n.date)+'</p>').join('');
+    list.innerHTML=commit?'':data.items.map(n=>'<p><strong>'+esc(n.title)+'</strong><br>'+esc(n.office)+' · '+esc(n.date)+' · '+(mayPostNotice(n.level)?'Publish':'Senior review')+'</p>').join('');
     if(commit){rows=null;file.value=''}
    }catch(err){summary.textContent=err.message;send.hidden=true}
    finally{file.disabled=preview.disabled=send.disabled=false}
@@ -529,6 +558,12 @@ async function openPage(next,id){
  if(next==='notices'){
   view.innerHTML='<p>Loading…</p>';
   view.innerHTML=noticeDesk(await api('/newsroom/notices'));
+  setupLocation(get('#localNotice'),null);
+  get('#noticeModes').onclick=e=>{
+   if(e.target.dataset.mode)showNoticeMode(e.target.dataset.mode);
+  };
+  showNoticeMode(id==='official'?'official':'local');
+  setOfficialAction();
   return;
  }
  const path={terms:'/admin/role-agreements',applications:'/admin/applications',apply:'/auth/application',mine:'/contributions',users:'/admin/users'}[next];
@@ -578,6 +613,11 @@ document.addEventListener('click',e=>{
    verifyEmail({email:identity.email,complete:()=>{identity=null;records=[];location.replace('/#login')}});
   }else if(action==='logout'){
    try{await api('/auth/logout','POST')}finally{identity=null;records=[];await openPage('login')}
+  }else if(action==='publishStory'||action==='publishNotice'){
+   const notice=action==='publishNotice';
+   await api((notice?'/newsroom/notices/':'/contributions/')+encodeURIComponent(id)+'/publish','POST');
+   await openPage(page);
+   message(notice?'Notice published.':'Story published.');
   }else if(action==='submitStory'){
    await api('/contributions/'+id+'/submit','POST');await openPage('mine');message('Submitted for editor review.')
   }else if(action==='refresh')await openPage(({editUser:'users',write:'mine',editStory:'mine'})[page]||page);
@@ -608,6 +648,18 @@ view.addEventListener('submit',e=>{
    const saved=await api('/admin/role-agreements/'+role,'PUT',data);
    selectedAgreement=role;
    await openPage('terms');message(saved.version===data.version?'No changes.':'Agreement saved · '+saved.version);
+  }else if(form.id==='localNotice'){
+   if(!form.point)throw Error('Use current location at the event before submitting.');
+   const file=d.attachment;
+   if(file.size>5*1024*1024)throw Error('Maximum attachment size is 5 MB.');
+   const attachment=file.size?await new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(reader.result.split(',')[1]);
+    reader.onerror=()=>reject(Error('Cannot read attachment.'));
+    reader.readAsDataURL(file);
+   }):'';
+   const result=await api('/newsroom/notices/local?action='+(action||'submit'),'POST',{...d,place:form.point,attachment});
+   await openPage('notices');message(result.status==='published'?'Notice published.':'Notice sent for review.');
   }else if(form.id==='noticeImport'){
    if(action==='extract'){
     const file=d.document;
@@ -628,8 +680,8 @@ view.addEventListener('submit',e=>{
     return;
    }
    delete d.document;delete d.text;
-   await api('/newsroom/notices','POST',d);
-   await openPage('notices');message('Submitted for independent review.');
+   const result=await api('/newsroom/notices?action='+(action||'submit'),'POST',d);
+   await openPage('notices','official');message(result.status==='published'?'Notice published.':'Notice sent for review.');
   }else if(form.dataset.bulletin||form.dataset.review){
    await submitDecision(form,action,d);
   }else if(form.dataset.reviseNotice){
@@ -651,10 +703,12 @@ view.addEventListener('submit',e=>{
    if(d.verified&&['reporter','contributor'].includes(d.role)&&form.elements.display_name&&!d.display_name.trim())throw Error('Enter a name to verify this account.');
    await api('/admin/users/'+id,'PATCH',d);await openPage('users');message('Account saved.');
   }else if(form.id==='draft'){
-   const {municipality,...rest}=d;
-   const place=d.scope==='local'?{...form.point,municipality}:null;
-   await api('/contributions'+(id?'/'+id:''),id?'PUT':'POST',{...rest,place,images:collectPhotos(form),references:links(d.references)});
-   await openPage('mine');message('Draft saved. Send it for review when ready.');
+   const mode=action||'draft',place=d.scope==='local'?form.point:null;
+   if(mode!=='draft'&&d.scope==='local'&&!place)throw Error('Use current location at the event or save a private draft.');
+   const item=await api('/contributions'+(id?'/'+id:'')+'?action='+mode,id?'PUT':'POST',
+    {...d,place,images:collectPhotos(form),references:links(d.references)});
+   await openPage('mine');
+   message(item.status==='published'?'Story published.':item.status==='submitted'?'Story sent for review.':'Draft saved.');
   }
  });
 });
@@ -677,11 +731,38 @@ get('#roomMenu')?.addEventListener('click',()=>{
  get('#roomMenu').setAttribute('aria-expanded',String(open));
 });
 
+function showNoticeMode(mode){
+ get('#localNotice').hidden=mode!=='local';
+ get('#noticeImport').hidden=mode!=='official';
+ for(const button of get('#noticeModes').querySelectorAll('button')){
+  button.classList.toggle('on',button.dataset.mode===mode);
+  button.setAttribute('aria-pressed',String(button.dataset.mode===mode));
+ }
+}
+function setOfficialAction(){
+ const selected=get('#noticeImport').elements.source.selectedOptions[0];
+ const direct=mayPostNotice(selected.dataset.level);
+ const button=get('#officialSubmit');
+ button.textContent=direct?'Publish notice':selected.dataset.level==='Federal'?'Send for senior review':'Send for review';
+ button.value=direct?'publish':'submit';
+}
 function noticeDesk({sources,items}){
  const source=sources[0];
- return heading('Notice desk','Open an official listing. Copy a public notice or choose its downloaded file, then check the extracted text before submitting.')+
- `<form id="noticeImport">
- <label>Office and coverage<select name="source">${sources.map(n=>`<option data-url="${esc(n.url)}" value="${esc(n.id)}">${esc(n.office)} · ${esc(n.level)} · ${esc(n.topic)}</option>`).join('')}</select></label>
+ const direct=editorialRole();
+ return `<h1>Notice desk</h1>
+ <div class="roomPills" id="noticeModes"><button type="button" data-mode="local">Local notice</button><button type="button" data-mode="official">Official notice</button></div>
+ <form id="localNotice">
+ <h2>Local notice</h2>
+ ${input('title','Headline','','text','required minlength="3" maxlength="240"')}
+ ${area('body','Notice or summary','','required minlength="10" maxlength="20000" rows="5"')}
+ ${select('topic','Category',['Community','Education','Jobs','Health','Agriculture','Services','Procurement','Other'],'Community')}
+ <label>Attachment (optional) · PDF, JPG or PNG up to 5 MB<input name="attachment" type="file" accept="application/pdf,image/png,image/jpeg"></label>
+ ${eventArea(null,true)}
+ <p>${direct?'Publish directly to the area shown above.':'An editor must approve your notice before it becomes public.'}</p>
+ ${submit(direct?'Publish notice':'Send for review',direct?'publish':'submit','primary fullAction')}</form>
+ <form id="noticeImport" hidden>
+ <h2>Official notice</h2><p>Coverage comes from the issuing office. Check the text and dates against the original.</p>
+ <label>Office and coverage<select name="source">${sources.map(n=>`<option data-level="${esc(n.level)}" data-url="${esc(n.url)}" value="${esc(n.id)}">${esc(n.office)} · ${esc(n.level)} · ${esc(n.topic)}</option>`).join('')}</select></label>
  <section id="sourceTools"><button type="button" id="checkNow">Check for unlisted notices</button>
 <label class="check"><input type="checkbox" id="autoCheck">Update links every 30 minutes while this desk is open</label>
 <p id="checkStatus"></p><div id="foundLinks"></div></section>
@@ -696,7 +777,7 @@ function noticeDesk({sources,items}){
  ${input('ne','Nepali headline (optional)','','text','')}
  ${area('bodyNe','Nepali text (optional)','','')}
  ${group(input('date','Published (AD)','','date'),input('deadline','Deadline (AD, optional)','','date',''))}
- ${submit('Send for review','send')}</form>
+ <button type="submit" id="officialSubmit" value="submit" class="primary fullAction">Send for review</button></form>
  <h2>Submissions</h2>
  ${items.map(n=>`<article>
  <small>${esc(({pending:'Awaiting notice review',returned:'Changes requested',rejected:'Declined',published:'Published'})[n.status]||n.status)} · ${esc(n.office)} · ${esc(n.level)} · ${esc(n.date)} · Deadline ${esc(n.deadline||'unspecified')}</small>
@@ -705,7 +786,7 @@ function noticeDesk({sources,items}){
  ${n.community?`<p>Community submission · ${esc(n.district)} · ${esc(n.topic)}</p>
  ${n.attachment&&n.canReview?btn('noticeFile','Download attachment','outline',n.id):n.status==='published'&&n.attachment?`<a href="/notice-files/${encodeURIComponent(n.id)}" download>Download attachment</a>`:''}`:`<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">Verify original ↗</a>`}
  ${n.canReview?`<p>${btn('noticeQueue','Review in Notice review queue','outline')}</p>`:''}
- ${n.status==='pending'&&n.own?'<p class="reviewStatus">Your notice is waiting for an independent editor to check it.</p>':''}
+ ${n.status==='pending'&&n.own?(mayPostNotice(n.level)?btn('publishNotice','Publish now','primary',n.id):'<p class="reviewStatus">Waiting for editorial review.</p>'):''}
  ${['returned','rejected'].includes(n.status)&&n.own?`<blockquote>Editor feedback · ${esc(n.review_note)}</blockquote>
  ${n.status==='returned'?`
  <form data-revise-notice="${esc(n.id)}">${input('title','Revised headline',n.title)}${area('body','Revised notice text',n.body)}${submit('Resubmit for review')}</form>`:''}`:''}
@@ -713,6 +794,7 @@ function noticeDesk({sources,items}){
 }
 view.addEventListener('change',e=>{
  if(page==='notices'&&e.target.name==='source'){
+  setOfficialAction();
   clearInterval(checkTimer);
   get('#autoCheck').checked=false;
   get('#sourceTools').hidden=!['argha-passport','ktm-assembly-20'].includes(e.target.value);

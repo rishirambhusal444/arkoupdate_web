@@ -101,7 +101,7 @@ document.addEventListener('click',e=>{
   }else if(b.dataset.draftLink){
    const site=watchState.sites.find(s=>s.key===b.dataset.site);
    const row=[...site.alerts,...site.latest].find(n=>n.url===b.dataset.draftLink);
-   await openPage('notices');
+   await openPage('notices','official');
    const fields=get('#noticeImport').elements;
    fields.source.value=site.key;
    fields.source.dispatchEvent(new Event('change',{bubbles:true}));

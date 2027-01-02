@@ -1,6 +1,6 @@
 # Notice board and office directory
 
-An empty search shows published notices for the selected area and federal notices. Editors must approve submissions before they appear. The desktop collector and unreviewed imports do not publish to the local newsroom. The static and offline builds have an empty notice feed until an approved edition is exported.
+An empty search shows published notices for the selected area and federal notices. An editor must approve contributor submissions before they appear. Editors can publish their own local notices and eligible imports directly. Federal notices require a senior editor. Original local notices use the area resolved from device location. Official notices follow the issuing office's coverage. A collector scan or preview alone never publishes anything.
 
 Office links appear only after a search. The reader and APK search the same data locally. Browser preferences and Android interests do not trigger a directory listing. The app can search the packaged snapshot without contacting a government site. Opening a link needs internet access.
 

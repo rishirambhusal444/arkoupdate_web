@@ -31,3 +31,12 @@ def test_bulk(tmp_path):
         assert c.post(url,json={'action':'publish'},headers=auth('editor')).status_code==403
         assert c.post(url,json={'action':'publish'},headers=auth('senior_editor')).status_code==200
         assert len(c.get('/notices.json').json())==1
+        federal=dict(source='moes-13705',title='Test federal item',date=cutoff(),topic='Education',url='https://www.moest.gov.np/content/test')
+        batch=[dict(row,url=row['url']+'2'),federal]
+        assert c.post(path+'publish',json=batch,headers=auth('contributor')).status_code==403
+        assert c.post(path+'preview',json=batch,headers=auth('editor')).json()['eligible']==1
+        result=c.post(path+'publish',json=batch,headers=auth('editor')).json()
+        assert result['published']==1 and result['pending']==1
+        assert len(c.get('/notices.json').json())==2
+        assert c.post(path+'publish',json=batch,headers=auth('editor')).json()['duplicates']==2
+        assert c.post(path+'publish',json=[dict(federal,url=federal['url']+'2')],headers=auth('senior_editor')).json()['published']==1

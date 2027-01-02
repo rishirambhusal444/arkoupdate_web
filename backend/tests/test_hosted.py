@@ -23,7 +23,7 @@ def test_hosted_publication(tmp_path):
         story=client.post('/contributions',headers=author,json={
             'title':'Newsroom publishing test','summary':'Test the online workflow.',
             'body':'This article stays inside an isolated test database.',
-            'district':'Kathmandu','category':'Transport','source':'Verified test source',
+            'place':{'lat':27.7,'lon':85.32},'category':'Transport','source':'Verified test source',
             'event_time':'2026-09-29'})
         assert story.status_code==201
         key=story.json()['id']

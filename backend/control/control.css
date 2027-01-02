@@ -245,3 +245,20 @@ header .mast{min-height:76px;padding-block:14px}
  .adminTeamRow>span{grid-row:2}
  .adminTeamRow>:last-child{grid-column:2;grid-row:1/3}
 }
+
+.eventArea{padding:16px;border:1px solid var(--line);background:#f5f8fc;border-radius:14px;margin:18px 0}
+.eventArea p{font-size:14px;line-height:1.5}
+.eventArea .actions{margin:12px 0}
+.eventArea [data-geo]:not(:empty){font-weight:750;color:var(--ink)}
+.eventArea small{color:var(--muted);font-size:12px}
+.eventArea a{text-decoration:underline}
+.eventArea [data-gps]{background:#fff}
+.eventArea [data-remove-point]{color:#ba1937}
+.controlMain .fullAction{width:100%;margin-top:15px;min-height:48px;border-radius:26px}
+.controlMain [hidden]{display:none!important}
+.ownPublication{padding-top:16px;margin-top:16px;border-top:1px solid var(--line)}
+#localNotice h2,#noticeImport h2{font:750 1.3rem var(--sans)}
+#noticeImport #sourceTools{margin:14px 0}
+#noticeImport a,#noticeImport button:not(.primary){color:#b41435;font-weight:650}
+#bulkPreview,#bulkSubmit{padding:12px 18px;margin-top:12px}
+#bulkPreview{border:1px solid var(--line);border-radius:10px}

@@ -11,11 +11,11 @@ def setup(tmp_path):
     app = create_app(f"sqlite:///{tmp_path / 'test.db'}", tmp_path / "media")
     tokens = {}
     with app.state.sessions() as s:
-        for role in ("reporter", "editor", "senior_editor", "unverified"):
+        for role in ("reporter", "editor", "senior_editor", "unverified", "contributor"):
             u = User(email=role + "@test.local", password=password_hash("test-password"),
                      role=role if role != "unverified" else "reporter", verified=role != "unverified")
             s.add(u); s.flush()
-            if role == "reporter":
+            if role in ("reporter", "contributor"):
                 s.add(ReporterProfile(user_id=u.id, display_name="Test Reporter", district="Kathmandu", organization="Test"))
             s.add(Session(token_hash=hashlib.sha256(role.encode()).hexdigest(), user_id=u.id, expires=int(time.time()) + 1000))
             tokens[role] = {"Authorization": "Bearer " + role}
@@ -28,7 +28,7 @@ def draft(c, headers, title="DOTM transport example"):
     return c.post("/contributions", headers=headers, json={
         "title": title, "summary": "A fictional notice for transport testing.",
         "body": "A fictional DOTM transport announcement used only in an automated test.",
-        "district": "Kathmandu", "category": "Transport", "source": "Test source reference",
+        "place": {"lat": 27.7, "lon": 85.32}, "category": "Transport", "source": "Test source reference",
         "event_time": "2026-09-29"})
 
 
@@ -167,7 +167,7 @@ def test_image_references_private_until_publication_and_legacy_fallback(setup):
     c, h, app = setup
     data = {"title": "An illustrated local update", "summary": "An image accompanies this test article.",
             "body": "This is a fictional article for testing image references.", "district": "Kathmandu",
-            "category": "Transport", "source": "Test source reference", "event_time": "2026-09-30",
+            "category": "Transport", "source": "Test source reference", "event_time": "2026-09-30", "place": {"lat": 27.70, "lon": 85.32},
             "images": [{"url": "https://example.org/news.jpg", "caption": "Test credit", "alt": "Test photograph"}],
             "references": [{"url": "https://example.org/notice", "title": "Source notice"}]}
     bad = {**data, "images": [{"url": "file:///private.jpg"}]}
@@ -383,7 +383,7 @@ def test_photo_placement_scope_and_opens(setup):
     Image.new("RGB", (32, 24), "navy").save(stream, format="JPEG")
     url = "data:image/jpeg;base64," + base64.b64encode(stream.getvalue()).decode()
     data = dict(title="भर्ना अभियान", summary="School admissions are open", body="First paragraph here.\n\nSecond paragraph here.",
-                district="Kaski", category="Education", source="Test source", language="ne",
+                place={"lat": 28.21, "lon": 83.985}, district="Kaski", category="Education", source="Test source", language="ne",
                 images=[dict(url=url, after=1), dict(url=url, after=0)])
     def create(**kw):
         return c.post("/contributions",headers=h["reporter"], json={**data,**kw})
@@ -540,3 +540,78 @@ def test_public_directory_is_separate_from_published_notices(setup):
         db.commit()
     assert any(r[0] == "Example" for r in client.get("/office-links.json").json())
     assert client.get("/notices.json").json() == []
+
+
+def test_local_reporting_and_direct_publish(setup):
+    from news_api.coverage import boundaries
+    c, h, _ = setup
+    assert len({area[5] for area in boundaries()}) == 77
+    loc = {"lat": 27.96002, "lon": 83.12001}
+    story = dict(title="Sandhikharka city news", summary="Local reporting test",
+                 category="Education", body="A local test story about a public event.",
+                 district="Kathmandu", ward="9", source="School notice", place=loc)
+    def create(role, action="publish", **changes):
+        return c.post("/contributions?action="+action, headers=h[role], json={**story, **changes})
+    assert c.post("/newsroom/location", json=loc).status_code == 401
+    assert c.post("/newsroom/location", json={"lat": 0, "lon": 0}, headers=h["editor"]).status_code == 422
+    assert create("contributor").status_code == 403
+    assert create("editor", place=None).status_code == 422
+    assert create("contributor", "submit", place=None).status_code == 422
+    saved = create("contributor", "draft", place=None).json()
+    assert saved["status"] == "draft" and not saved["district"]
+    url = "/contributions/" + saved["id"]
+    assert c.post(url+"/submit", headers=h["contributor"]).status_code == 422
+    assert c.post(url+"/publish", headers=h["editor"]).status_code == 404
+    assert c.put(url+"?action=submit", headers=h["contributor"], json=story).json()["status"] == "submitted"
+    assert not c.get("/reader-feed.json").json()
+    assert c.post("/editorial/"+saved["id"]+"/decision", headers=h["editor"],
+                  json={"action":"publish", "reason":"Verified location"}).status_code == 200
+    item = create("editor").json()
+    assert item["district"] == "Arghakhanchi" and not item["ward"]
+    assert item["place"] == dict(lat=27.96, lon=83.12, municipality="Sandhikharka")
+    assert item["status"] == "published" and len(c.get("/reader-feed.json").json()) == 2
+    assert not c.get("/editorial/queue", headers=h["editor"]).json()
+    assert c.post("/contributions/"+item["id"]+"/publish", headers=h["editor"]).status_code == 409
+    assert any(x["id"] == item["id"] for x in c.get("/editorial/my-decisions", headers=h["editor"]).json())
+    for scope in ["national", "international"]:
+        assert create("editor", scope=scope).status_code == 403
+        wide = create("senior_editor", scope=scope, place=None).json()
+        assert not wide["place"] and not wide["district"] and wide["status"] == "published"
+    pending = create("editor", "submit").json()
+    assert c.post("/contributions/"+pending["id"]+"/publish", headers=h["editor"]).json()["status"] == "published"
+
+
+def test_staff_notices_and_permissions(setup):
+    from io import BytesIO
+    from PIL import Image
+    import base64
+    c,h,_ = setup
+    path = "/newsroom/notices"
+    buf = BytesIO()
+    Image.new("RGB", (12,12), "black").save(buf, "PNG")
+    item = {"title":"School update", "body":"A test notice from a school", "topic":"Education",
+            "place":{"lat":28.21,"lon":83.985}, "attachment":base64.b64encode(buf.getvalue()).decode()}
+    def local(role, action="submit", **extra):
+        return c.post(path+"/local?action="+action, json={**item, **extra}, headers=h[role])
+    assert local("contributor","publish").status_code == 403
+    assert local("contributor",district="Kathmandu").status_code == 422
+    assert local("editor","publish",place=None).status_code == 422
+    pending = local("contributor").json()
+    bid = pending["id"]
+    assert pending["status"] == "pending" and not c.get("/notices.json").json()
+    assert c.get("/notice-files/"+bid).status_code == 404
+    assert c.post(path+"/"+bid+"/publish",headers=h["editor"]).status_code == 404
+    assert c.post(path+"/"+bid+"/decision",headers=h["editor"],json={"action":"publish"}).status_code == 200
+    assert c.get("/notice-files/"+bid).content == buf.getvalue()
+    assert local("editor","publish",title="Second notice").json()["status"] == "published"
+    assert local("editor","publish",title="Second notice").status_code == 409
+    public = c.get("/notices.json").json()
+    assert len(public) == 2
+    assert all(n["district"]=="Kaski" and n["municipality"]=="Pokhara" and "lat" not in n and "place" not in n for n in public)
+    data = dict(source="dotm",date="2026-12-24",title="Office notice",body="Official transport notice",url="https://dotm.gov.np/test-post")
+    assert c.post(path+"?action=publish",json=data,headers=h["editor"]).status_code == 403
+    assert c.post(path+"?action=publish",json=data,headers=h["senior_editor"]).json()["status"] == "published"
+    data.update(source="argha-passport",url="https://daoarghakhanchi.moha.gov.np/post/local-test")
+    assert c.post(path+"?action=publish",json=data,headers=h["contributor"]).status_code == 403
+    assert c.post(path+"?action=publish",json=data,headers=h["editor"]).json()["status"] == "published"
+    assert any(n["district"]=="Arghakhanchi" for n in c.get("/notices.json").json())

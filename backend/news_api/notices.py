@@ -1,5 +1,7 @@
 """Editorial imports and moderated community submissions. Only the source checker can retrieve fixed public listings."""
-from .bulk_notices import cutoff
+from .bulk_notices import cutoff, can_publish
+from .coverage import Point, locate
+from io import BytesIO
 import base64
 import hashlib
 import time
@@ -45,6 +47,15 @@ class Decision(BaseModel):
     note: str = Field("", max_length=2000)
 
 
+class LocalNotice(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    title: str = Field(min_length=3, max_length=240)
+    body: str = Field(min_length=10, max_length=20000)
+    topic: Literal["Education", "Jobs", "Health", "Agriculture", "Community", "Services", "Procurement", "Other"]
+    place: Point
+    attachment: str = Field("", max_length=7000000)
+
+
 class Revision(BaseModel):
     title: str = Field(min_length=3, max_length=240)
     body: str = Field(min_length=10, max_length=20000)
@@ -78,6 +89,43 @@ def mount_notices(app, db, contributor, editor, Bulletin, portal, NoticeState, r
     mount_watch(app, db, contributor, editor, Bulletin, NoticeState, sources, edition)
 
     districts = json.loads((portal / "areas.json").read_text("utf8"))["provinces"]
+
+    def save_notice(s, u, data, key, action, file=None):
+        direct = action == "publish"
+        if direct and not can_publish(u, data["level"]):
+            raise HTTPException(403, "Send this notice for editorial review instead.")
+        b = Bulletin(id=str(uuid4()), author=u.id, data=data, source_key=key,
+                     reviewer=u.id if direct else None, status="published" if direct else "pending")
+        s.add(b)
+        try:
+            s.flush()
+            if file:
+                s.add(NoticeAttachment(bulletin_id=b.id, mime=file[0], content=file[1]))
+            s.commit()
+        except IntegrityError:
+            s.rollback()
+            raise HTTPException(409, "This notice is already submitted.")
+        return {"id": b.id, "status": b.status}
+
+    @app.post(path + "/local", status_code=201)
+    def local_notice(d: LocalNotice, action: Literal["submit", "publish"] = "submit",
+                     u=Depends(contributor), s=Depends(db)):
+        area = locate(d.place.lat, d.place.lon)
+        day = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 20700))
+        data = dict(community=True, office="Local desk", topic=d.topic, district=area["district"],
+                    province=area["province"], municipality=area["municipality"], ward="",
+                    level="Municipality" if area["municipality"] else "District",
+                    title=d.title, ne=d.title, body=d.body, bodyNe=d.body, url="",
+                    date=day, dateLabel=day, deadline="", attachment=bool(d.attachment))
+        file = None
+        if d.attachment:
+            try:
+                raw = base64.b64decode(d.attachment, validate=True)
+            except ValueError:
+                raise HTTPException(422, "Choose a valid PDF, PNG or JPEG attachment.")
+            file = validate_upload(UploadFile(file=BytesIO(raw)), allow_pdf=True)
+        key = hashlib.sha256(json.dumps([area["district"], area["municipality"], day, d.title, d.body]).encode()).hexdigest()
+        return save_notice(s, u, data, "local:"+key, action, file)
 
     @app.post("/reader-auth/notices", status_code=201)
     def community_notice(title: str = Form(...), body: str = Form(...), district: str = Form(...),
@@ -183,7 +231,8 @@ def mount_notices(app, db, contributor, editor, Bulletin, portal, NoticeState, r
         return {"title": lines[0][:200], "body": body}
 
     @app.post(path)
-    def submit(d: Draft, u=Depends(contributor), s=Depends(db)):
+    def submit(d: Draft, action: Literal["submit", "publish"] = "submit",
+               u=Depends(contributor), s=Depends(db)):
         src = sources.get(d.source)
         try:
             link = urlsplit(d.url)
@@ -203,14 +252,20 @@ def mount_notices(app, db, contributor, editor, Bulletin, portal, NoticeState, r
         key = link._replace(fragment="").geturl().rstrip("/")
         if any(n["url"].rstrip("/") == key for n in edition):
             raise HTTPException(409, "Already listed. Use a new notice’s exact link.")
-        b = Bulletin(author=u.id, data=data, source_key=key)
-        s.add(b)
-        try:
-            s.commit()
-        except IntegrityError:
-            s.rollback()
-            raise HTTPException(409, "This notice is already submitted.")
-        return {"id": b.id}
+        return save_notice(s, u, data, key, action)
+
+    @app.post(path + "/{bid}/publish")
+    def publish_own(bid: str, u=Depends(editor), s=Depends(db)):
+        b = s.get(Bulletin, bid, with_for_update=True)
+        if not b or b.author != u.id:
+            raise HTTPException(404, "Notice unavailable")
+        if not can_publish(u, b.data["level"]):
+            raise HTTPException(403, "A senior editor must publish federal notices.")
+        if b.status != "pending" or (b.data.get("collector") and b.data["date"] < cutoff()):
+            raise HTTPException(409, "Notice already reviewed or expired.")
+        b.reviewer, b.status = u.id, "published"
+        s.commit()
+        return {"id": bid, "status": "published"}
 
     @app.put(path + "/{bid}/resubmit")
     def resubmit(bid: str, d: Revision, u=Depends(contributor), s=Depends(db)):

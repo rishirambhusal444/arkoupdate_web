@@ -1,4 +1,4 @@
-"""Stage collector exports in the newsroom's existing editorial queue."""
+"""Validate collector exports before queuing or publishing eligible official notices."""
 import json
 import re
 from datetime import datetime, timedelta, timezone
@@ -11,6 +11,11 @@ from sqlalchemy.exc import IntegrityError
 def cutoff():
     return (datetime.now(timezone(timedelta(hours=5, minutes=45))).date()-timedelta(days=6)).isoformat()
 
+
+def can_publish(user, level):
+    return user.verified and (user.role == "senior_editor" or
+                              (user.role == "editor" and level != "Federal"))
+
 def mount_bulk(app, db, identity, Bulletin):
     def importer(user=Depends(identity)):
         if not user.verified or user.role not in ('editor','senior_editor'):
@@ -18,7 +23,7 @@ def mount_bulk(app, db, identity, Bulletin):
         return user
 
     @app.post('/newsroom/import-notices/{mode}')
-    async def upload(mode: Literal['preview','submit'], request: Request, user=Depends(importer), s=Depends(db)):
+    async def upload(mode: Literal['preview','submit','publish'], request: Request, user=Depends(importer), s=Depends(db)):
         raw=bytearray()
         async for chunk in request.stream():
             if len(raw)+len(chunk)>8_000_000:
@@ -64,9 +69,16 @@ def mount_bulk(app, db, identity, Bulletin):
             for key in s.scalars(query):
                 pending.pop(key,None)
         counts=dict(count=len(pending),expired=expired,duplicates=len(rows)-expired-len(pending))
+        eligible = sum(can_publish(user, data["level"]) for data in pending.values())
         if mode=='preview':
-            return dict(counts,items=list(pending.values()))
-        s.add_all(Bulletin(author=user.id,data=data,source_key=k) for k,data in pending.items())
+            return dict(counts,items=list(pending.values()), eligible=eligible)
+        counts["published"] = eligible if mode == "publish" else 0
+        counts["pending"] = len(pending) - counts["published"]
+        for key, data in pending.items():
+            direct = mode == "publish" and can_publish(user, data["level"])
+            s.add(Bulletin(author=user.id, data=data, source_key=key,
+                           status="published" if direct else "pending",
+                           reviewer=user.id if direct else None))
         try:
             s.commit()
         except IntegrityError:
