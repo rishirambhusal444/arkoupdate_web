@@ -4,8 +4,8 @@ const get = sel => document.querySelector(sel);
 const view=get('#view'), statusBox=get('#status');
 let identity=null, page='login', records=[], pending=false;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const names={bulk:'Import notices',posters:'Poster editor',terms:'Role agreements',local:'Local',national:'National',international:'International',ne:'Nepali',en:'English',applications:'Role applications',apply:'Apply for a role',reader:'Reader',admin:'Admin',settings:'Sign-up settings',permissions:'Roles & permissions',super_admin:'Super Admin',senior_editor:'Senior editor',editor:'Editor',contributor:'Contributor',reporter:'Reporter',
- login:'Sign in', register:'Apply as a reporter', users:'Team access',newUser:'Reader sign-up',mine:'My stories',write:'New story',queue:'News review queue',noticeQueue:'Notice review queue',publishedMine:'Published by me',returnedMine:'Returned / declined by me',overview:'Overview',operations:'Backups & releases',inbox:'Notice inbox',notices:'Notice desk'};
+const names={bulk:'Import notices',posters:'Poster editor',terms:'Role agreements',local:'Local',national:'National',international:'International',ne:'Nepali',en:'English',applications:'Role applications',apply:'Apply for a role',reader:'Reader',admin:'Admin',super_admin:'Super Admin',senior_editor:'Senior editor',editor:'Editor',contributor:'Contributor',reporter:'Reporter',
+ login:'Sign in', register:'Apply as a reporter', users:'Team access',mine:'My stories',write:'New story',queue:'News review queue',noticeQueue:'Notice review queue',publishedMine:'Published by me',returnedMine:'Returned / declined by me',overview:'Overview',operations:'Backups & releases',inbox:'Notice inbox',notices:'Notice desk'};
 const btn=(action,name=names[action],cls='',id='')=>`<button type="button" data-action="${action}" data-id="${esc(id)}" class="${cls}">${esc(name)}</button>`;
 const input=(name,label,value='',type='text',extra='required')=>`<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
 const area=(name,label,value='',opts='required')=>`<label>${label}<textarea name="${name}" ${opts}>${esc(value)}</textarea></label>`;
@@ -15,7 +15,11 @@ const submit=(text,action='',cls='primary')=>`<button class="${cls}" type="submi
 const group=(...content)=>`<div class="pair">${content.join('')}</div>`;
 const actions=(...content)=>`<div class="actions">${content.join('')}</div>`;
 const heading=(title,detail='')=>`<h1>${esc(title)}</h1><p>${esc(detail)}</p>`;
-const profile=u=>input('display_name','Full name',u.display_name,'text','required minlength="2"')+group(input('district','District (optional)',u.district,'text','minlength="2"'),input('organization','Organization (optional)',u.organization,'text',''));
+function profile(u){
+ const needsName=['reporter','contributor'].includes(u.role);
+ return input('display_name',needsName?'Full name (required for verification)':'Full name (optional)',u.display_name,'text','maxlength="120"')+
+  group(input('district','District (optional)',u.district,'text','maxlength="100"'),input('organization','Organization (optional)',u.organization,'text','maxlength="160"'));
+}
 const credentials=login=>input('email','Email','','email','required autocomplete="username"')+input('password','Password'+(login?'':' · 12 characters minimum'),'','password',login?'required autocomplete="current-password"':'required minlength="12" autocomplete="new-password"');
 function message(text='',error=false){
  statusBox.textContent=text;statusBox.className=error?'err':'';
@@ -42,11 +46,8 @@ const rights={
  editor:'Review news and notices. Publish local stories and non-federal notices. Return or decline submissions with feedback. Cannot review own work.',
  senior_editor:'Review news and notices. Publish local, national and international stories and federal notices. Return or decline submissions with feedback. Cannot review own work.',
  admin:'View staff accounts and suspend or reactivate editorial staff. News and notice decisions belong to editors.',
- super_admin:'Review role applications, manage accounts and agreements, and control sign-up settings. News and notice decisions belong to editors.'
+ super_admin:'Review role applications and manage accounts and agreements.'
 };
-function permissions(){
- return heading('Roles & permissions','One login opens the tools assigned to each account.')+`<div class="rights">${Object.entries(rights).map(([role,description])=>`<article><h2>${names[role]}</h2><p>${description}</p></article>`).join('')}</div>`;
-}
 function roleAgreements(){
  const choice=records.find(r=>r.role===selectedAgreement)||records[0];
  return `<form id="roleTerms">
@@ -60,16 +61,8 @@ function roleAgreements(){
  ${actions(submit('Save new version'),btn('previewTerms','Preview','outline'))}</form>`;
 }
 let selectedAgreement='contributor';
-function settings(){
- return `<form id="settings">${heading('Sign-up settings','Only Super Admin can change these settings. Existing accounts keep their access.')}
- ${check('readers','Allow new reader accounts',records.readers)}
- ${check('applications','Accept role applications for review',records.applications)}
- <p>New readers cannot publish. Only Super Admin can grant a new role after reviewing identity details.</p>
- ${actions(submit('Save settings'))}</form>`;
-}
-function account(u={}){
- if(!u.id)return `<article>${heading('Reader sign-up','Readers enter their own username, Gmail and password, then verify the email code. Never ask for a password or code.')}
- <a href="/#register" target="_blank" rel="noopener">Open reader registration ↗</a></article>`;
+function account(u){
+ if(!u||!canManage(u))throw Error('This account is unavailable for editing.');
  const editable=identity.role==='super_admin'&&u.role!=='reader';
  return `<form id="user" data-id="${esc(u.id)}" data-role="${esc(u.role)}" data-verified="${u.verified}">
  ${heading('Manage account',u.username+' · '+u.email)}
@@ -83,7 +76,7 @@ function applications(){
  return `<div class="reviewTitle"><h1>Role applications</h1><span>${records.length} pending</span></div>`+
  (records.length?`<div class="roleReview"><aside><input id="appSearch" type="search" aria-label="Search applicants" placeholder="Search applicants"><div id="appQueue"></div></aside><section id="appDetail" aria-live="polite"></section></div>`:'<p class="blank">No applications awaiting review.</p>');
 }
-function setupApplications(){
+function setupApplications(requestId){
  const field=get('#appSearch'),queue=get('#appQueue'),detail=get('#appDetail');
  let selected=null;
  const name=r=>r.display_name||r.username||r.email;
@@ -92,7 +85,7 @@ function setupApplications(){
  function refresh(){
   const q=field.value.trim().toLowerCase();
   const rows=records.filter(r=>[name(r),r.username,r.email,names[r.role]].join(' ').toLowerCase().includes(q));
-  const current=rows.find(r=>r===selected)||rows[0];
+  const current=rows.find(r=>r===selected)||rows.find(r=>r.id===requestId)||rows[0];
   queue.innerHTML=rows.map(r=>`<button type="button" aria-pressed="${r===current}" data-app="${esc(r.id)}">${badge(r)}<span><strong>${esc(name(r))}</strong><small>${esc(names[r.role])} · ${when(r)}</small></span><span>›</span></button>`).join('')||'<p>No matching applicants.</p>';
   if(selected!==current)selectApplicant(current);
  }
@@ -163,15 +156,17 @@ function apply(){
  ${submit('Send application')}</form>`;
 }
 
-function users(){
- const pending=records.filter(u=>u.role!=='reader'&&u.active&&!u.verified);
- return heading('Team access',records.length+' accounts   ·   '+pending.length+' pending verification   ·   '+records.filter(u=>!u.active).length+' suspended')+
- group(input('filter','Find people','','search','placeholder="Name, email, district or role"'),select('status','Account status',['All','Pending','Active','Suspended']))+
+const accountStatus=u=>!u.active?'Suspended':(u.role==='reader'||u.verified)?'Active':'Pending';
+const canManage=u=>u.email!==identity.email&&u.role!=='super_admin'&&
+ (identity.role==='super_admin'||(identity.role==='admin'&&!['reader','admin'].includes(u.role)));
+function users(statusFilter='All'){
+ return heading('Team access',records.length+' accounts')+
+ group(input('filter','Find people','','search','placeholder="Name, email, district or role"'),select('status','Account status',['All','Pending','Active','Suspended'],statusFilter))+
  [...records].sort((a,b)=>Number(a.verified)-Number(b.verified)).map(u=>{
-  const status=!u.active?'Suspended':(u.role==='reader'||u.verified)?'Active':'Pending';
+  const status=accountStatus(u);
   return `<article data-status="${status}" class="user"><div><h3>${esc(u.display_name||u.username)}</h3><p>${esc([u.display_name&&u.username,u.email,u.district,u.organization].filter(Boolean).join(' · '))}</p></div>
-   <span>${names[u.role]}</span><b>${status}</b>${(u.role==='super_admin'||u.email===identity.email||(u.role==='admin'&&identity.role!=='super_admin'))?'<small>Protected</small>':btn('editUser','Manage','outline',u.id)}</article>`;
- }).join('');
+   <span>${names[u.role]}</span><b>${status}</b>${canManage(u)?btn('editUser','Manage','outline',u.id):'<small>Protected</small>'}</article>`;
+ }).join('')+'<p id="noAccounts" hidden>No accounts match these filters.</p>';
 }
 function myStories(){
  return heading('My stories','Only published articles appear in the reader.')+(records.map(s=>
@@ -332,81 +327,121 @@ function reviewBody(s){
   `<figure data-url="${esc(im.url)}"><img class="reviewPhoto" src="${esc(im.url.startsWith('/')?'/mark.svg':im.url)}" alt="${esc(im.alt)}"><figcaption>${esc(im.caption)}</figcaption></figure>`).join('');
  return photos(0)+lines.map((text,i)=>`<div class="copy">${esc(text)}</div>`+photos(i+1)).join('');
 }
-function review(){
- return heading('Review queue',records.length+' awaiting review')+(records.map(s=>
-  `<article class="review"><div class="overline">${esc([s.author,s.scope,s.district,s.place?.municipality,s.ward&&'Ward '+s.ward,s.category,s.event_time].filter(Boolean).join(' · '))}</div>
-   <h2>${esc(s.title)}</h2><strong>${esc(s.summary)}</strong>${reviewBody(s)}
-   <p>Source · ${esc(s.source)}</p>${s.place?.lat!=null?`<p>Location · ${esc(s.place.lat)}, ${esc(s.place.lon)}</p>`:''}
-   ${s.references.filter(x=>x.url.startsWith('https://')).map(x=>`<p><a target="_blank" rel="noreferrer" href="${esc(x.url)}">${esc(x.title||x.caption||x.alt)} ↗ ${esc(new URL(x.url).hostname)}</a></p>`).join('')}
-   ${btn('posters','Edit poster','outline',s.id)}
-   ${s.own?'<p>Another editor must review your story.</p>':`<form data-review="${s.id}">
-   ${area('reason','Review note · required for every decision','','required minlength="5" maxlength="2000"')}
-   ${group(select('importance','Importance · 5 highest',[1,2,3,4,5],1),select('breaking_hours','Breaking hours · 0 off',[0,1,2,3,6,12,24],0))}
-   ${actions(submit('Return for changes','return','outline'),submit('Reject','reject','outline'),s.scope==='local'?submit('Publish locally','local'):'',identity.role==='senior_editor'?submit('Publish nationally','national')+submit('Publish internationally','international'):'')}</form>`}</article>`
- ).join('')||'<p class="blank">All caught up. New submissions will appear here.</p>');
+function reviewWorkbench(kind){
+ const notice=kind==='notice';
+ return `<h1>${notice?names.noticeQueue:names.queue}</h1>
+ <div class="roomPills" aria-label="Editorial decisions"><span class="on">Pending ${records.length}</span>${btn('returnedMine','Returned / declined')}${btn('publishedMine','Published by me')}</div>
+ ${records.length?`<div class="reviewWorkbench${records.length===1?' single':''}">
+ <aside class="reviewList" ${records.length===1?'hidden':''}>
+ <input id="reviewSearch" type="search" placeholder="Search submissions" aria-label="Search headline, district, office or author">
+ <div id="reviewCards"></div></aside><section id="reviewDetail" aria-live="polite"></section></div>`:
+ `<p class="blank">No ${notice?'notices':'stories'} are waiting for review.</p>`}`;
 }
-
-function reviewWorkbench(kind='news'){
- const notice=kind==='notice', title=notice?'Notice review queue':'News review queue';
- return `<div class="workHeader">${heading(title,'Review submissions, verify sources, then publish or return with feedback.')}</div>
- <div class="roomPills" aria-label="Editorial decisions">${btn(notice?'noticeQueue':'queue',`Pending ${records.length}`,'on')}${btn('returnedMine','Returned / declined by me')}${btn('publishedMine','Published by me')}</div>
- <div class="reviewWorkbench"><aside class="reviewList"><strong>Submitted ${notice?'notices':'news'} (${records.length})</strong>
- <input id="reviewSearch" type="search" placeholder="Search headline, district or contributor" aria-label="Search review queue">
- <div id="reviewCards"></div></aside><section id="reviewDetail" aria-live="polite"></section></div>`;
+function publicationScopes(story){
+ const options=[];
+ if(story.scope==='local'&&story.district?.trim())options.push('local');
+ if(identity.role==='senior_editor')options.push('national','international');
+ return options;
 }
-function setupReviewWorkbench(kind='news'){
+function reviewActions(r,notice){
+ if(r.own)return '<p class="reviewStatus">You submitted this item. Another editor must review it.</p>';
+ if(r.canReview===false)return '<p class="reviewStatus">Only a senior editor can review this notice.</p>';
+ const scopes=notice?[]:publicationScopes(r),canPublish=notice||scopes.length>0;
+ const coverage=scopes.length>1?select('scope','Publish to',scopes,r.scope):
+  `<input name="scope" type="hidden" value="${scopes[0]||'local'}">`;
+ return `<form class="decisionForm" data-${notice?'bulletin':'review'}="${esc(r.id)}">
+ <h3>Review decision</h3>
+ ${!canPublish?'<p class="reviewStatus">A senior editor must publish this story. You can return it for changes or decline it.</p>':''}
+ ${notice||!canPublish?'':`<div class="publicationFields">${coverage}
+ ${select('importance','Priority · 5 highest',[1,2,3,4,5],r.importance||1)}
+ <label>Mark as breaking<select name="breaking_hours"><option value="0">Off</option>${[1,2,3,6,12,24].map(h=>`<option value="${h}">${h} hour${h===1?'':'s'}</option>`).join('')}</select></label></div>`}
+ ${area(notice?'note':'reason',notice?'Feedback for returns and declines':'Review note (required)','',
+  (notice?'':'required ')+'rows="2" maxlength="2000" placeholder="'+(notice?'Explain the changes needed or the reason for declining':'What did you verify, or what should the writer change?')+'"')}
+ <small>${notice?'Feedback is required when returning or declining a notice.':'The writer sees this note if you return or decline the story.'} Use at least 5 characters.</small>
+ <div class="decisionActions">${submit('Return for changes','return','outline')}${submit('Decline','reject','outline')}
+ ${canPublish?submit('Approve and publish','publish'):''}</div></form>`;
+}
+function setupReviewWorkbench(kind){
+ if(!records.length)return;
  const notice=kind==='notice',list=get('#reviewCards'),detail=get('#reviewDetail'),search=get('#reviewSearch');
- let selected=records[0]?.id;
- const time=v=>v?new Date(v*1000).toLocaleString():'';
+ const byline=r=>[notice?r.office:r.author,r.district,r.date||r.event_time].filter(Boolean).join(' · ');
+ const state=r=>r.own?'Own submission':r.canReview===false||(!notice&&!publicationScopes(r).length)?'Senior editor needed':'Awaiting review';
+ let selected=records.find(r=>state(r)==='Awaiting review')?.id||records[0].id;
  function draw(){
   const q=search.value.trim().toLowerCase(),rows=records.filter(r=>
-   [r.title,r.district,r.author,r.office].join(' ').toLowerCase().includes(q));
+   [r.title,r.district,r.author,r.office,r.category,r.scope].join(' ').toLowerCase().includes(q));
   if(!rows.some(r=>r.id===selected))selected=rows[0]?.id;
   list.innerHTML=rows.map(r=>`<button type="button" data-review-id="${esc(r.id)}" aria-pressed="${r.id===selected}">
-   <b>${esc(r.title)}</b><small>${esc([r.author||r.office,r.district,r.date||r.event_time].filter(Boolean).join(' · '))}</small>
-   <em>${r.own?'Own submission':r.canReview===false?'Senior editor needed':'Awaiting review'}</em></button>`).join('')||'<p>No matching submissions.</p>';
-  const r=records.find(x=>x.id===selected);
-  if(!r){detail.innerHTML='<p class="blank">All caught up. New submissions will appear here.</p>';return}
-  detail.innerHTML=`<div class="reviewDetailHead"><span class="typePill">${notice?'Notice':'News'}</span><h2>${esc(r.title)}</h2>
-   <p>${esc([r.author||r.office,r.district,r.date||r.event_time].filter(Boolean).join(' · '))}</p></div>
-   ${notice?`<p>${esc(r.body||'')}</p>${r.url?`<p><a target="_blank" rel="noopener noreferrer" href="${esc(r.url)}">Verify official source ↗</a></p>`:''}
+   <b>${esc(r.title)}</b><small>${esc(byline(r))}</small><em>${state(r)}</em></button>`).join('')||'<p>No matching submissions.</p>';
+  const r=rows.find(x=>x.id===selected);
+  if(!r){detail.replaceChildren();delete detail.dataset.current;return}
+  if(detail.dataset.current===r.id)return;
+  detail.dataset.current=r.id;
+  const meta=notice?[r.level,r.topic,r.deadline&&'Deadline '+r.deadline]:[names[r.scope],r.category,r.place?.municipality,r.ward&&'Ward '+r.ward];
+  detail.innerHTML=`<div class="reviewDetailHead"><span class="typePill">${esc(meta.filter(Boolean).join(' · ')||(notice?'Notice':'News'))}</span>
+   <h2>${esc(r.title)}</h2><p>${esc(byline(r))}</p></div>
+   ${notice?`<div class="copy">${esc(r.body||'')}</div>${r.url?.startsWith('https://')?`<p><a target="_blank" rel="noopener noreferrer" href="${esc(r.url)}">Verify official source ↗</a></p>`:''}
    ${r.attachment?btn('noticeFile','Download attachment','outline',r.id):''}`:
-   `<strong>${esc(r.summary)}</strong>${reviewBody(r)}<p>Source · ${esc(r.source)}</p>
-   ${(r.references||[]).filter(x=>x.url?.startsWith('https://')).map(x=>`<p><a target="_blank" rel="noopener noreferrer" href="${esc(x.url)}">${esc(x.title||x.url)} ↗</a></p>`).join('')}`}
-   <p class="reviewMeta">${notice?'Official notice or contributor submission':'Check the story, location, photo credits and sources'} before publishing.</p>
-   ${r.own||r.canReview===false?'<p>An independent eligible editor must review this item.</p>':
-   `<form data-${notice?'bulletin':'review'}="${esc(r.id)}">
-   ${area(notice?'note':'reason','Feedback to contributor (required when returning or declining)','',(notice?'':'required minlength="5" ')+'rows="3" maxlength="2000" placeholder="Explain what must change or why this was declined"')}
-   ${notice?'':group(select('importance','Importance · 5 highest',[1,2,3,4,5],1),select('breaking_hours','Breaking hours · 0 off',[0,1,2,3,6,12,24],0))}
-   ${actions((notice||r.scope==='local'||identity.role==='senior_editor')?submit('Publish',notice?'publish':r.scope==='local'?'local':r.scope==='international'?'international':'national'):'',submit('Return for changes','return','outline'),submit('Decline with feedback','reject','outline'))}</form>`}`;
+   `<div class="reviewSummary">${esc(r.summary)}</div>${reviewBody(r)}<p>Source · ${esc(r.source)}</p>
+   ${(r.references||[]).filter(x=>x.url?.startsWith('https://')).map(x=>`<p><a target="_blank" rel="noopener noreferrer" href="${esc(x.url)}">${esc(x.title||x.url)} ↗</a></p>`).join('')}
+   ${btn('posters','Open poster editor ›','reviewPoster',r.id)}`}
+   ${reviewActions(r,notice)}`;
+  if(!notice)showPrivatePhotos();
  }
- search.oninput=draw;list.onclick=e=>{const b=e.target.closest('[data-review-id]');if(b){selected=b.dataset.reviewId;draw()}};draw();
+ search.oninput=draw;
+ list.onclick=e=>{
+  const b=e.target.closest('[data-review-id]');
+  if(!b||pending)return;
+  selected=b.dataset.reviewId;draw();
+  if(matchMedia('(max-width:900px)').matches)detail.scrollIntoView({block:'start'});
+ };
+ draw();
+}
+async function submitDecision(form,action,data){
+ if(!['publish','return','reject'].includes(action))return;
+ const notice=!!form.dataset.bulletin,publish=action==='publish';
+ const id=form.dataset.bulletin||form.dataset.review;
+ const field=form.elements[notice?'note':'reason'],note=field.value.trim();
+ if((!publish||!notice)&&note.length<5){
+  field.setCustomValidity(publish?'Add a review note of at least 5 characters.':'Explain your decision in at least 5 characters.');
+  field.reportValidity();
+  field.setCustomValidity('');
+  return;
+ }
+ const payload=notice?{action,note}:{action,reason:note};
+ if(!notice&&publish)Object.assign(payload,{scope:data.scope,importance:+data.importance,breaking_hours:+data.breaking_hours});
+ const route=notice?'/newsroom/notices/':'/editorial/';
+ await api(route+encodeURIComponent(id)+'/decision','POST',payload);
+ await openPage(notice?'noticeQueue':'queue');
+ message((notice?'Notice':'Story')+({publish:' published.',return:' returned with feedback.',reject:' declined with feedback.'})[action]);
 }
 function decisionList(mode){
  const published=mode==='publishedMine';
  const news=records.news.filter(x=>published?x.decision==='publish':['return','reject'].includes(x.decision));
  const notices=records.notices.filter(x=>published?x.status==='published':['returned','rejected'].includes(x.status));
+ const results=[...news.map(x=>({type:'News',...x,status:{publish:'published',return:'returned',reject:'declined'}[x.decision]})),...notices.map(x=>({type:'Notice',...x}))];
  return heading(published?'Published by me':'Returned / declined by me',published?'Items you approved for publication.':'Items you returned for revision or declined with feedback.')+
  `<div class="roomPills" aria-label="Editorial decisions">${btn('queue','Pending news')}${btn('noticeQueue','Pending notices')}${btn('returnedMine','Returned / declined',published?'':'on')}${btn('publishedMine','Published',published?'on':'')}</div>`+
- [...news.map(x=>({type:'News',...x})),...notices.map(x=>({type:'Notice',...x}))]
+ (results
  .map(x=>`<article class="decisionCard"><small>${esc(x.type)} · ${esc(x.district||x.office||'')} · ${esc(x.status)}</small><h2>${esc(x.title)}</h2>
- ${x.review_note?`<blockquote>${esc(x.review_note)}</blockquote>`:''}</article>`).join('')||'<p class="blank">No items here yet.</p>';
+ ${x.review_note?`<blockquote>${esc(x.review_note)}</blockquote>`:''}</article>`).join('')||'<p class="blank">No items here yet.</p>');
 }
 function adminOverview(){
- const {applications,users}=records;
- return heading('Admin overview','People, permissions and system management.')+
- `<p class="adminRule">Admins manage people and settings. Editors handle news and notices.</p>
- <div class="adminStats">${[['Active users',users.filter(x=>x.active).length,'users'],
- ['Pending role applications',applications.length,identity.role==='super_admin'?'applications':'permissions'],['Roles & permissions',Object.keys(rights).length,'permissions'],
- ['Account settings','View',identity.role==='super_admin'?'settings':'users']].map(([label,count,link])=>
- `<button type="button" data-action="${link}"><span>${esc(label)}</span><strong>${count}</strong></button>`).join('')}</div>
- <div class="adminGrid"><section><h2>Access requests</h2><p>${applications.length} pending role applications</p>
- ${applications.slice(0,5).map(a=>`<div class="adminTeamRow"><strong>${esc(a.display_name||a.username||a.email)}</strong><span>${esc(names[a.role])}</span>${btn('applications','Review application','outline')}</div>`).join('')}
- ${identity.role==='super_admin'?actions(btn('applications','Review all applications','primary')):'<p>Super Admin reviews role applications.</p>'}</section>
- <section><h2>System management</h2><p>Check backup readiness and source releases.</p>
- ${actions(btn('operations','Backups & releases','outline'),identity.role==='super_admin'?btn('settings','Sign-up settings','outline'):'')}</section></div>
- <section class="adminTeam"><h2>Team access</h2><p>Manage roles and account status.</p>${actions(btn('users','Manage team','outline'))}
- ${users.slice(0,5).map(u=>`<div class="adminTeamRow"><strong>${esc(u.display_name||u.username)}</strong><span>${esc(names[u.role])}</span><span>${u.active?'Active':'Suspended'}</span></div>`).join('')}</section>`;
+ const {applications,users}=records,owner=identity.role==='super_admin';
+ const counts={Active:0,Pending:0,Suspended:0};
+ for(const user of users)counts[accountStatus(user)]++;
+ const cards=[['Active accounts',counts.Active,'users','Active'],['Awaiting verification',counts.Pending,'users','Pending'],['Suspended',counts.Suspended,'users','Suspended']];
+ if(owner)cards.push(['Role applications',applications.length,'applications','']);
+ return `<h1>Admin overview</h1>
+ <div class="adminStats">${cards.map(([label,count,link,filter])=>`
+  <button type="button" data-action="${link}" data-id="${filter}"><span>${label}</span><strong>${count}</strong></button>`).join('')}</div>
+ ${owner?`<section class="overviewGroup"><div class="groupHeading"><h2>Role applications</h2>${btn('applications','View all ›')}</div>
+ ${applications.slice(0,5).map(a=>`<div class="adminTeamRow"><strong>${esc(a.display_name||a.username||a.email)}</strong><span>${esc(names[a.role])}</span>${btn('applications','Review ›','',a.id)}</div>`).join('')||'<p>No requests are waiting for review.</p>'}</section>`:''}
+ <section class="overviewGroup"><div class="groupHeading"><h2>Team access</h2>${btn('users','All accounts ›')}</div>
+ ${[...users].sort((a,b)=>Number(accountStatus(b)==='Pending')-Number(accountStatus(a)==='Pending')).slice(0,5).map(u=>`
+ <div class="adminTeamRow" data-status="${accountStatus(u)}">
+ <div><strong>${esc(u.display_name||u.username)}</strong><small>${esc(names[u.role])}</small></div>
+ <span>${accountStatus(u)}</span>${canManage(u)?btn('editUser','Manage ›','',u.id):'<small>Protected</small>'}</div>`).join('')}</section>`;
 }
 function operations(){
  return heading('Backups & releases','Track code releases separately from private newsroom data.')+
@@ -423,12 +458,15 @@ async function openPage(next,id){
  clearInterval(checkTimer);
  if(next==='login'||next==='register'){location.replace('/#login');return}
  page=next;
- const role=identity?.role, tabs=isManager(role)?['overview',...(role==='super_admin'?['applications']:[]),'users',...(role==='super_admin'?['terms','settings','newUser']:[]),'permissions','operations']:['mine','write'];
+ const role=identity?.role, tabs=isManager(role)?['overview',...(role==='super_admin'?['applications']:[]),'users',...(role==='super_admin'?['terms']:[]),'operations']:['mine','write'];
  if(['editor','senior_editor'].includes(role))tabs.push('queue','noticeQueue','publishedMine','returnedMine');
  if(!isManager(role))tabs.push('inbox','notices');
  if(['editor','senior_editor'].includes(role))tabs.push('posters','bulk');
  const menu=get('#roomMenu');if(menu){menu.setAttribute('aria-expanded','false');get('.controlSidebar').classList.remove('open')}
- get('#nav').innerHTML=identity?tabs.map(k=>btn(k,names[k],page===k?'on':'')).join('')+btn('refresh','Refresh'):'';
+ const active=({editUser:'users',editStory:'mine'})[page]||page;
+ get('#nav').innerHTML=identity?tabs.map(k=>btn(k,names[k],active===k?'on':'')).join('')+btn('refresh','Refresh'):'';
+ get('#nav .on')?.setAttribute('aria-current','page');
+ scrollTo(0,0);
  get('#session').innerHTML=identity?`<details class="accountMenu"><summary>Profile</summary>
  <div><strong>${names[role]}</strong><span>${esc(identity.username)}</span><small>${esc(identity.email)}</small>
  ${role==='super_admin'?'':btn('apply','Role application','outline')}
@@ -465,7 +503,8 @@ async function openPage(next,id){
  if(next==='posters')return openPosterEditor(id);
  if(next==='overview'){
   view.innerHTML='<p>Loading…</p>';
-  records={users:await api('/admin/users'),applications:role==='super_admin'?await api('/admin/applications'):[]};
+  const [users,applications]=await Promise.all([api('/admin/users'),role==='super_admin'?api('/admin/applications'):[]]);
+  records={users,applications};
   view.innerHTML=adminOverview();return;
  }
  if(next==='operations'){view.innerHTML=operations();return}
@@ -492,19 +531,20 @@ async function openPage(next,id){
   view.innerHTML=noticeDesk(await api('/newsroom/notices'));
   return;
  }
- const path={terms:'/admin/role-agreements',applications:'/admin/applications',apply:'/auth/application',mine:'/contributions',queue:'/editorial/queue',users:'/admin/users',settings:'/admin/settings'}[next];
+ const path={terms:'/admin/role-agreements',applications:'/admin/applications',apply:'/auth/application',mine:'/contributions',users:'/admin/users'}[next];
  if(path){
   view.innerHTML='<p>Loading…</p>';
   records=await api(path);
  }
- const record=Array.isArray(records)&&records.find(r=>r.id===id);
- view.innerHTML=({terms:roleAgreements,applications,apply,users,permissions,settings,newUser:()=>account(),editUser:()=>account(record),
-  mine:myStories,queue:review,write:()=>write(),editStory:()=>write(record)})[next]();
- if(get('#appSearch'))setupApplications();
+ const items=next==='editUser'?records.users||records:records;
+ const record=Array.isArray(items)&&items.find(r=>r.id===id);
+ view.innerHTML=({terms:roleAgreements,applications,apply,users:()=>users(id),editUser:()=>account(record),
+  mine:myStories,write:()=>write(),editStory:()=>write(record)})[next]();
+ if(next==='users')filterUsers();
+ if(get('#appSearch'))setupApplications(id);
  if(get('#draft'))setupComposer(get('#draft'),record);
  showPrivatePhotos();
  if(get('#applyRole'))configureRoleForm(get('#applyRole'));
- scrollTo(0,0);
 }
 async function run(task){
  if(pending)return;
@@ -540,15 +580,17 @@ document.addEventListener('click',e=>{
    try{await api('/auth/logout','POST')}finally{identity=null;records=[];await openPage('login')}
   }else if(action==='submitStory'){
    await api('/contributions/'+id+'/submit','POST');await openPage('mine');message('Submitted for editor review.')
-  }else if(action==='refresh')await openPage(({editUser:'users',newUser:'users',write:'mine',editStory:'mine'})[page]||page);
+  }else if(action==='refresh')await openPage(({editUser:'users',write:'mine',editStory:'mine'})[page]||page);
   else await openPage(action,id);
  });
 });
-document.addEventListener('input',()=>{
+function filterUsers(){
  if(page!=='users'||!get('[name=filter]'))return;
- const q=get('[name=filter]').value.toLowerCase(),status=get('[name=status]').value;
+ const q=get('[name=filter]').value.trim().toLowerCase(),status=get('[name=status]').value;
  for(const el of document.querySelectorAll('.user'))el.hidden=!(el.textContent.toLowerCase().includes(q)&&(status==='All'||status===el.dataset.status));
-});
+ get('#noAccounts').hidden=!!get('.user:not([hidden])');
+}
+document.addEventListener('input',filterUsers);
 function links(value){
  return value.split('\n').filter(v=>v.trim()).map(line=>{
   const [url,label]=line.split('|').map(v=>v.trim());
@@ -588,10 +630,8 @@ view.addEventListener('submit',e=>{
    delete d.document;delete d.text;
    await api('/newsroom/notices','POST',d);
    await openPage('notices');message('Submitted for independent review.');
-  }else if(form.dataset.bulletin){
-   if(['return','reject'].includes(action)&&d.note.trim().length<5)throw Error('Explain the decision to the contributor.');
-   await api('/newsroom/notices/'+form.dataset.bulletin+'/decision','POST',{action,note:d.note||''});
-   await openPage(page==='noticeQueue'?'noticeQueue':'notices');message('Decision saved.');
+  }else if(form.dataset.bulletin||form.dataset.review){
+   await submitDecision(form,action,d);
   }else if(form.dataset.reviseNotice){
    await api('/newsroom/notices/'+form.dataset.reviseNotice+'/resubmit','PUT',{title:d.title,body:d.body});
    await openPage('notices');message('Notice revised and sent for review.');
@@ -601,9 +641,6 @@ view.addEventListener('submit',e=>{
    if(action==='rejected'&&!d.note.trim())throw Error('Explain why the application was declined.');
    await api('/admin/applications/'+form.dataset.application,'POST',{decision:action,checked:!!d.checked,note:d.note});
    await openPage('applications');message(action==='approved'?'Role granted. The applicant must sign in again.':'Application declined.');
-  }else if(form.id==='settings'){
-   await api('/admin/settings','PUT',{readers:!!d.readers,applications:!!d.applications});
-   await openPage('settings');message('Settings saved.');
   }else if(form.id==='applyRole'){
    try{await api('/auth/application','POST',new FormData(form))}
    catch(e){if(e.message.includes('Agreement updated'))form.resetAgreement();throw e}
@@ -611,18 +648,13 @@ view.addEventListener('submit',e=>{
   }else if(form.id==='user'){
    d.role=form.dataset.role;
    d.verified=form.elements.verified?!!d.verified:form.dataset.verified==='true';d.active=!!d.active;
+   if(d.verified&&['reporter','contributor'].includes(d.role)&&form.elements.display_name&&!d.display_name.trim())throw Error('Enter a name to verify this account.');
    await api('/admin/users/'+id,'PATCH',d);await openPage('users');message('Account saved.');
   }else if(form.id==='draft'){
    const {municipality,...rest}=d;
    const place=d.scope==='local'?{...form.point,municipality}:null;
    await api('/contributions'+(id?'/'+id:''),id?'PUT':'POST',{...rest,place,images:collectPhotos(form),references:links(d.references)});
    await openPage('mine');message('Draft saved. Send it for review when ready.');
-  }else if(form.dataset.review&&action){
-   if(action==='return'&&d.reason.trim().length<5)throw Error('Explain the requested changes to the reporter.');
-   const publish=['local','national','international'].includes(action);
-   await api('/editorial/'+form.dataset.review+'/decision','POST',{reason:d.reason,action:publish?'publish':action,
-    scope:publish?action:'local',importance:+d.importance,breaking_hours:publish?+d.breaking_hours:0});
-   await openPage('queue');message(publish?'Story published.':'Decision recorded and sent to the writer.');
   }
  });
 });

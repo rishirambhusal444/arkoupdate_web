@@ -32,10 +32,16 @@ Run these commands from the repository root after installing the development dep
 
 The static reader supports guest browsing. Accounts and approvals require the backend. Read [Notice board and directory](docs/NOTICE_DIRECTORY.md) for coverage and updates. The desktop JSON export feeds the moderated newsroom. The standalone PHP demonstration uses a separate database and import key. Keep that demonstration local if you need role-based access.
 
+## Control Room
+
+Editors open **News review queue** or **Notice review queue**. Select another person's submission, verify the source and scroll to **Review decision**. News decisions require a note of at least five characters. **Approve and publish** makes the item public immediately. Use **Return for changes** or **Decline** to send feedback to the author. Authors can revise returned stories in **My stories**.
+
+Editors can publish local news and review non-federal notices. Senior editors can also publish national and international stories and review federal notices. Nobody reviews their own submissions. Administrators manage accounts separately. Super Admins review role applications and maintain agreements.
+
 ## Notice imports
 Run Open-Arko-Collector.cmd after installing collector/requirements.txt into the backend environment. Select all enabled sources, municipalities or federal offices. Four sources currently support automated extraction. The office directory also includes links without automated extraction.
 
-Export JSON, then open Open-Arko-Import.cmd and sign in. Verified editors, senior editors and super admins can preview and submit the combined seven-day export under Import notices. A different editor must review each submission in Notice desk. Only senior editors can approve federal notices. Keep collector/php/sources.json with the server to validate sources. The published board hides expired imports, while moderation records remain stored.
+Export JSON, then open Open-Arko-Import.cmd and sign in. Verified editors and senior editors can preview and submit the combined seven-day export under **Import notices** in the web Control Room. A different editor must review each submission in the **Notice review queue**. Only senior editors can approve federal notices. Keep collector/php/sources.json with the server to validate sources. The published board hides expired imports, while moderation records remain stored.
 
 ## Data
 
